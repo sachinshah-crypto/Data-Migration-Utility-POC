@@ -2,3 +2,6 @@
   <app-spinner />
 </router-outlet>
 <app-service-unavailable />
+@if (authService.isLoggedIn() && !isLoginPage) {
+  <app-chatbot-widget />
+}

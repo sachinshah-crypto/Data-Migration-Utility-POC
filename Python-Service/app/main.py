@@ -33,6 +33,8 @@ from app.api.file_migration_routes import router as file_migration_router
 from app.services.staging_cleanup_service import run_staging_cleanup_loop
 from app.api.file_migration_routes import router as file_migration_router
 from app.api.run_routes import router as run_router
+from app.api.chatbot_routes import router as chatbot_router
+from app.services.chatbot_service import warm_up_chat_model
 
 
 # =========================================================
@@ -41,10 +43,16 @@ from app.api.run_routes import router as run_router
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     cleanup_task = asyncio.create_task(run_staging_cleanup_loop())
+    chat_warmup_task = asyncio.create_task(warm_up_chat_model())
     yield
     cleanup_task.cancel()
+    chat_warmup_task.cancel()
     try:
         await cleanup_task
+    except asyncio.CancelledError:
+        pass
+    try:
+        await chat_warmup_task
     except asyncio.CancelledError:
         pass
 
@@ -77,6 +85,7 @@ app.include_router(crm_router, prefix="/api/crm", tags=["CRM Connections"])
 app.include_router(validation_router)
 app.include_router(file_migration_router)
 app.include_router(run_router)
+app.include_router(chatbot_router)
 
 
 @app.get("/health")

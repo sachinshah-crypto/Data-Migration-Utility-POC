@@ -1,6 +1,4 @@
 import logging
-import re
-import difflib
 from typing import List, Dict, Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -11,6 +9,7 @@ from app.services.crm_service import CrmService
 from app.services.crm_metadata_service import CrmMetadataService
 from app.services.crm_query_service import CrmQueryService
 from app.services.ai_services import LocalAiService
+from app.services.mapping_suggestions import fast_mapping_stage
 from app.services.id_mapping_service import IdMappingService
 from app.services.parent_scope_service import ParentScopeService, ParentScopeError, ScopeContext
 
@@ -187,31 +186,6 @@ async def get_migrated_parents(sourceCrm: str, targetCrm: str, current_user = De
 # HIGH-SPEED HYBRID AI AUTO-MAPPING WITH TOKEN ALIGNMENT
 # =========================================================
 
-def normalize_field_name(name: str) -> str:
-    """Helper to strip symbols, underscores, and case for clean string comparisons."""
-    if not name:
-        return ""
-    return re.sub(r'[^a-zA-Z0-9]', '', name).lower()
-
-def tokenize_field(name: str) -> set:
-    """Splits camelCase/snake_case into core semantic word tokens for fast identification."""
-    if not name:
-        return set()
-    s1 = re.sub(r'(.)([A-Z][a-z]+)', r'\1 \2', name)
-    s2 = re.sub(r'([a-z0-9])([A-Z])', r'\1 \2', s1)
-    words = re.sub(r'[^a-zA-Z0-9]', ' ', s2).lower().split()
-
-    roots = []
-    for w in words:
-        if w.endswith('ing'): w = w[:-3]
-        elif w.endswith('ed'): w = w[:-2]
-        elif w.endswith('tion'): w = w[:-4]
-        if len(w) > 3:
-            roots.append(w[:4])
-        else:
-            roots.append(w)
-    return set(roots)
-
 class FieldMeta(BaseModel):
     name: str
     type: str = "string"
@@ -233,91 +207,7 @@ async def ai_auto_map_fields(payload: AiAutoMapPayload, current_user = Depends(g
         if not source_fields or not raw_target_fields:
             raise HTTPException(status_code=400, detail="Both sourceFields and targetFields arrays are required.")
 
-        # ====================================================
-        #  FILTER OUT RESTRICTED SYSTEM FIELDS FOR THE HYBRID ENGINE
-        # ====================================================
-        restricted_targets = {
-            'id', 'hs_object_id', 'url',
-            'createddate', 'lastmodifieddate', 'createdbyid', 'lastmodifiedbyid', 'systemmodstamp',
-            'hs_createdate', 'hs_lastmodifieddate', 'createdate', 'archived',
-            'created_at', 'updated_at', 'submitter_id',
-            'created_time', 'modified_time', 'created_by', 'modified_by', '$state', '$process_flow',
-            'createdat', 'updatedat', 'updateddate', 'deleted'
-        }
-
-        target_fields = [
-            t for t in raw_target_fields
-            if t.get("name", "").lower() not in restricted_targets
-            and t.get("type", "").lower() not in ['reference', 'id']
-        ]
-        source_fields = [
-            s for s in source_fields
-            if s.get("type", "").lower() not in ['reference', 'id']
-        ]
-
-        final_mappings = []
-        unmapped_source = []
-
-        target_names = [t.get("name") for t in target_fields]
-        target_lookup = {normalize_field_name(t.get("name")): t.get("name") for t in target_fields}
-
-        target_tokens = []
-        for t in target_fields:
-            t_name = t.get("name")
-            target_tokens.append({
-                "name": t_name,
-                "tokens": tokenize_field(t_name)
-            })
-        for src in source_fields:
-            src_name = src.get("name")
-            src_type = src.get("type", "string")
-            src_norm = normalize_field_name(src_name)
-            src_tok = tokenize_field(src_name)
-
-            if src_norm in target_lookup:
-                tgt_name = target_lookup[src_norm]
-                tgt_meta = next((t for t in target_fields if t.get("name") == tgt_name), {})
-
-                if src_type == tgt_meta.get("type", "string"):
-                    final_mappings.append({
-                        "sourceField": src_name,
-                        "targetField": tgt_name,
-                        "confidence": 1.0
-                    })
-                    continue
-
-            best_token_match = None
-            max_overlap = 0
-            for tgt in target_tokens:
-                tgt_meta = next((t for t in target_fields if t.get("name") == tgt["name"]), {})
-                if src_type != tgt_meta.get("type", "string"):
-                    continue
-
-                overlap = len(src_tok.intersection(tgt["tokens"]))
-                if overlap > max_overlap:
-                    max_overlap = overlap
-                    best_token_match = tgt["name"]
-
-            if max_overlap >= 2 and best_token_match:
-                final_mappings.append({
-                    "sourceField": src_name,
-                    "targetField": best_token_match,
-                    "confidence": 0.85
-                })
-                continue
-
-            close_matches = difflib.get_close_matches(src_name, target_names, n=1, cutoff=0.75)
-            if close_matches:
-                tgt_meta = next((t for t in target_fields if t.get("name") == close_matches[0]), {})
-                if src_type == tgt_meta.get("type", "string"):
-                    final_mappings.append({
-                        "sourceField": src_name,
-                        "targetField": close_matches[0],
-                        "confidence": 0.75
-                    })
-                    continue
-
-            unmapped_source.append({"name": src_name, "type": src_type})
+        final_mappings, unmapped_source, target_fields = fast_mapping_stage(source_fields, raw_target_fields)
 
         logger.info(
             "[HYBRID ENGINE] Resolved %d fields via fast token algorithms; %d remain for local SLM.",

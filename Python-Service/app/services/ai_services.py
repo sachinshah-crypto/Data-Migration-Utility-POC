@@ -5,7 +5,7 @@ import re
 from fastapi import HTTPException
 from typing import Dict, List, Any
 
-OLLAMA_BASE_URL = "http://127.0.0.1:11434/api"
+OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434/api").rstrip("/")
 EMBEDDING_MODEL = "mxbai-embed-large" 
 
 _TARGET_CACHE: Dict[str, List[float]] = {}

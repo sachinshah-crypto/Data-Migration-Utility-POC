@@ -14,6 +14,7 @@ import { HttpClient } from '@angular/common/http';
 import { AuthService } from 'src/app/demo/Services/auth.service';
 import { CrmAuthService } from 'src/app/services/CrmAuthService.service';
 import { ConnectivityService } from 'src/app/services/connectivity.service';
+import { ChatbotContextService } from 'src/app/services/chatbot.service';
 import {
   CrmSide,
   getExpiredSidesFromError,
@@ -27,6 +28,7 @@ interface FieldMeta {
   name: string;
   label: string;
   type?: string;
+  description?: string;
   required?: boolean;
   isRequired?: boolean;
   referenceTo?: string[];
@@ -149,6 +151,7 @@ export class ApiMappingComponent implements OnInit, OnDestroy {
   private static readonly LAST_RUN_KEY = 'last_migration_run_id';
   private http = inject(HttpClient);
   private connectivity = inject(ConnectivityService);
+  private chatbotContext = inject(ChatbotContextService);
   private destroyRef = inject(DestroyRef);
 
   private mappingCancel$ = new Subject<void>();
@@ -182,7 +185,7 @@ export class ApiMappingComponent implements OnInit, OnDestroy {
     salesforce: ['picklist', 'multipicklist'],
     hubspot: ['picklist'],
     zoho: ['picklist'],
-    zendesk: ['tagger', 'dropdown', 'multiselect'],
+    zendesk: ['tagger', 'dropdown', 'multiselect']
   };
 
   private readonly SYSTEM_MANAGED_FIELDS = new Set<string>([
@@ -211,8 +214,8 @@ export class ApiMappingComponent implements OnInit, OnDestroy {
     'updatedat',
     'updateddate',
     'deleted',
-    'ispartner',           // "Partner Account"
-    'iscustomerportal'     // "Customer Portal Account"
+    'ispartner', // "Partner Account"
+    'iscustomerportal' // "Customer Portal Account"
   ]);
 
   private isSystemManagedField(fieldName: string): boolean {
@@ -293,7 +296,7 @@ export class ApiMappingComponent implements OnInit, OnDestroy {
   restrictMappingToQueryFields = true;
 
   currentUser: any = null;
-isProfileDropdownOpen = false;
+  isProfileDropdownOpen = false;
 
   // Execution Variables
   jobStatus = 'Idle';
@@ -301,8 +304,8 @@ isProfileDropdownOpen = false;
   customQuery: string = '';
   scopeSuggestions: { field: string; parent: string; count: number; query: string }[] = [];
   private migratedParents: Record<string, number> = {};
-  scopeJoin: 'AND' | 'OR' = 'AND';          // how several selected parent chips combine
-  private scopeSelectClause = '';           // 'SELECT <cols> FROM <object>' used when chips build the query
+  scopeJoin: 'AND' | 'OR' = 'AND'; // how several selected parent chips combine
+  private scopeSelectClause = ''; // 'SELECT <cols> FROM <object>' used when chips build the query
   isDefaultQuery: boolean = true;
   queryError: string | null = null;
   isPreviewLoading = false;
@@ -357,35 +360,38 @@ isProfileDropdownOpen = false;
     return !!s && !!t && sourceTypes.includes(s) && targetTypes.includes(t);
   }
 
-   get isPicklistSyncSupported(): boolean {
+  get isPicklistSyncSupported(): boolean {
     const s = this.sourceCrmId?.toLowerCase();
     const t = this.targetCrmId?.toLowerCase();
     return !!s && !!t && !!this.PICKLIST_TYPES_BY_CRM[s] && !!this.PICKLIST_TYPES_BY_CRM[t];
   }
 
-get fileMigrationSupported(): boolean {
-  const s = this.sourceCrmId?.toLowerCase();
-  const t = this.targetCrmId?.toLowerCase();
-  return !!s && !!t && this.FILE_MIGRATION_CRMS.includes(s) && this.FILE_MIGRATION_CRMS.includes(t);
-}
+  get fileMigrationSupported(): boolean {
+    const s = this.sourceCrmId?.toLowerCase();
+    const t = this.targetCrmId?.toLowerCase();
+    return !!s && !!t && this.FILE_MIGRATION_CRMS.includes(s) && this.FILE_MIGRATION_CRMS.includes(t);
+  }
 
-get isSourceZoho(): boolean {
-  return this.sourceCrmId?.toLowerCase() === 'zoho';
-}
+  get isSourceZoho(): boolean {
+    return this.sourceCrmId?.toLowerCase() === 'zoho';
+  }
 
-get isSourceSingleFileType(): boolean {
-  return this.SINGLE_FILE_TYPE_CRMS.includes(this.sourceCrmId?.toLowerCase());
-}
+  get isSourceSingleFileType(): boolean {
+    return this.SINGLE_FILE_TYPE_CRMS.includes(this.sourceCrmId?.toLowerCase());
+  }
 
-get fileMigrationNotes(): string[] {
-  const s = this.sourceCrmId?.toLowerCase();
-  const t = this.targetCrmId?.toLowerCase();
-  const notes: string[] = [];
-  if (t === 'zoho') notes.push('Zoho accepts attachments up to 20 MB per file; larger files are reported as errors.');
-  if (s === 'hubspot') notes.push('Files attached to a record\'s Notes, Calls, Meetings and Tasks are migrated from HubSpot (files in the standalone Files tool are not).');
-  if (s === 'zoho' && t === 'salesforce') notes.push('Zoho attachments are created as Salesforce Files.');
-  return notes;
-}
+  get fileMigrationNotes(): string[] {
+    const s = this.sourceCrmId?.toLowerCase();
+    const t = this.targetCrmId?.toLowerCase();
+    const notes: string[] = [];
+    if (t === 'zoho') notes.push('Zoho accepts attachments up to 20 MB per file; larger files are reported as errors.');
+    if (s === 'hubspot')
+      notes.push(
+        "Files attached to a record's Notes, Calls, Meetings and Tasks are migrated from HubSpot (files in the standalone Files tool are not)."
+      );
+    if (s === 'zoho' && t === 'salesforce') notes.push('Zoho attachments are created as Salesforce Files.');
+    return notes;
+  }
 
   recentQueries: string[] = [];
   // --- MONACO EDITOR CONFIGURATION ---
@@ -427,22 +433,27 @@ get fileMigrationNotes(): string[] {
     if (crm !== 'salesforce' || !this.selectedSourceObject) return; // Zoho excluded: the Id map stores truncated Ids
 
     const fields = this.allSourceFields.length > 0 ? this.allSourceFields : this.sourceFields;
-    const cols = ['Id', ...fields
-      .filter((f) => f.name !== 'Id' && !f.name.startsWith('System'))
-      .slice(0, 15)
-      .map((f) => f.name)].join(', ');
+    const cols = [
+      'Id',
+      ...fields
+        .filter((f) => f.name !== 'Id' && !f.name.startsWith('System'))
+        .slice(0, 15)
+        .map((f) => f.name)
+    ].join(', ');
 
     this.scopeSelectClause = `SELECT ${cols} FROM ${this.selectedSourceObject}`;
 
     const seen = new Set<string>();
     for (const f of fields) {
-      for (const parent of (f.referenceTo || [])) {
+      for (const parent of f.referenceTo || []) {
         const count = this.migratedParents[parent] || 0;
         const key = `${f.name}|${parent}`;
         if (count > 0 && parent !== this.selectedSourceObject && !seen.has(key)) {
           seen.add(key);
           this.scopeSuggestions.push({
-            field: f.name, parent, count,
+            field: f.name,
+            parent,
+            count,
             query: `SELECT ${cols} FROM ${this.selectedSourceObject} WHERE ${f.name} IN ({{MIGRATED:${parent}}})`
           });
         }
@@ -466,9 +477,7 @@ get fileMigrationNotes(): string[] {
 
   useScopeSuggestion(s: { field: string; parent: string; query: string }): void {
     const active = this.scopeSuggestions.filter((x) => this.isScopeActive(x));
-    const next = this.isScopeActive(s)
-      ? active.filter((x) => !(x.field === s.field && x.parent === s.parent))
-      : [...active, s];
+    const next = this.isScopeActive(s) ? active.filter((x) => !(x.field === s.field && x.parent === s.parent)) : [...active, s];
     this.applyScopeSelection(next);
   }
 
@@ -500,44 +509,42 @@ get fileMigrationNotes(): string[] {
   isSessionsLoading = false;
 
   ngOnInit(): void {
-  this.connectivity.reconnected$
-    .pipe(takeUntilDestroyed(this.destroyRef))
-    .subscribe(() => this.onConnectionRestored());
+    this.connectivity.reconnected$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.onConnectionRestored());
 
-  this.getUserData();
-  void this.restoreLastRun();
+    this.getUserData();
+    void this.restoreLastRun();
 
-  const navState = history.state;
-  this.sourceCrmId = navState?.sourceCrm || localStorage.getItem('source_crm_slot');
-  this.targetCrmId = navState?.targetCrm || localStorage.getItem('target_crm_slot');
+    const navState = history.state;
+    this.sourceCrmId = navState?.sourceCrm || localStorage.getItem('source_crm_slot');
+    this.targetCrmId = navState?.targetCrm || localStorage.getItem('target_crm_slot');
 
-  if (!this.sourceCrmId || !this.targetCrmId) {
-    this.toastr.warning('Please connect your Source and Target systems first.', 'Connections Required');
-    this.router.navigate(['/connection']);
-    return;
+    if (!this.sourceCrmId || !this.targetCrmId) {
+      this.toastr.warning('Please connect your Source and Target systems first.', 'Connections Required');
+      this.router.navigate(['/connection']);
+      return;
+    }
+
+    this.sourceSystem = this.sourceCrmId;
+    this.targetSystem = this.targetCrmId;
+    this.migrationTimeFilter.field = this.timeFilterFieldOptions[0]?.value || '';
+    this.batchSize = this.batchConfig.default;
+
+    localStorage.setItem('source_crm_slot', this.sourceCrmId);
+    localStorage.setItem('target_crm_slot', this.targetCrmId);
+
+    this.recentQueries = JSON.parse(localStorage.getItem('crm_query_history') || '[]');
+
+    this.showSchemaLoader();
+    this.verifyCrmSessions(() => this.fetchRecoverableSessions());
+    this.preloadEntirePage();
   }
 
-  this.sourceSystem = this.sourceCrmId;
-  this.targetSystem = this.targetCrmId;
-  this.migrationTimeFilter.field = this.timeFilterFieldOptions[0]?.value || '';
-  this.batchSize = this.batchConfig.default;
-
-  localStorage.setItem('source_crm_slot', this.sourceCrmId);
-  localStorage.setItem('target_crm_slot', this.targetCrmId);
-
-  this.recentQueries = JSON.parse(localStorage.getItem('crm_query_history') || '[]');
-
-  this.showSchemaLoader();
-  this.verifyCrmSessions(() => this.fetchRecoverableSessions());
-  this.preloadEntirePage();
-}
-
-private showSchemaLoader(): void {
-  this.isLoading = true;
-  this.isGlobalLoading = true;
-  this.globalLoadingText = 'Fetching Live Schemas...';
-  this.globalLoadingSubText = 'Please wait while we sync the CRM engines';
-}
+  private showSchemaLoader(): void {
+    this.isLoading = true;
+    this.isGlobalLoading = true;
+    this.globalLoadingText = 'Fetching Live Schemas...';
+    this.globalLoadingSubText = 'Please wait while we sync the CRM engines';
+  }
 
   // ==========================================
   //  CRM SESSION EXPIRY
@@ -545,8 +552,7 @@ private showSchemaLoader(): void {
   private verifyCrmSessions(onValid: () => void): void {
     this.crmAuthService.getUserConnections().subscribe({
       next: (connections: any[]) => {
-        const isLive = (role: 'source' | 'target') =>
-          connections.some((c) => c.connection_role === role && !isConnectionExpired(c));
+        const isLive = (role: 'source' | 'target') => connections.some((c) => c.connection_role === role && !isConnectionExpired(c));
 
         const expiredSides = (['source', 'target'] as const).filter((role) => !isLive(role));
         if (expiredSides.length) {
@@ -559,7 +565,7 @@ private showSchemaLoader(): void {
         if (isAuthExpiredError(err)) {
           this.handleSessionExpired(getExpiredSidesFromError(err));
         } else {
-          onValid(); 
+          onValid();
         }
       }
     });
@@ -592,6 +598,8 @@ private showSchemaLoader(): void {
 
   ngOnDestroy() {
     this.destroyed = true;
+    this.chatbotContext.clearMappingContext();
+    this.chatbotContext.setRunId(null);
     if (this.vFlushTimer) clearTimeout(this.vFlushTimer);
     if (this.migLogTimer) clearTimeout(this.migLogTimer);
     clearTimeout(this.lockRefreshTimer);
@@ -636,31 +644,31 @@ private showSchemaLoader(): void {
   }
 
   async fetchRecoverableSessions(): Promise<void> {
-  this.isSessionsLoading = true;
-  try {
-    const response = await this.connectivity.guardedFetch(`${environment.apiUrl}/api/validation/sessions`, {
-      headers: { Authorization: `Bearer ${localStorage.getItem('supabase_token') || ''}` }
-    });
+    this.isSessionsLoading = true;
+    try {
+      const response = await this.connectivity.guardedFetch(`${environment.apiUrl}/api/validation/sessions`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('supabase_token') || ''}` }
+      });
 
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      if (isAuthExpiredError({ status: response.status, error: errorData })) {
-        this.handleSessionExpired();
-        return;
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        if (isAuthExpiredError({ status: response.status, error: errorData })) {
+          this.handleSessionExpired();
+          return;
+        }
+        throw new Error(errorData.detail || `Failed to load sessions (${response.status})`);
       }
-      throw new Error(errorData.detail || `Failed to load sessions (${response.status})`);
-    }
 
-    const data = await response.json();
-    this.recoverableSessions = data.sessions || [];
-  } catch (error) {
-    console.error('Failed to fetch recoverable sessions:', error);
-    this.recoverableSessions = [];
-  } finally {
-    this.isSessionsLoading = false;
-    this.cdr.detectChanges();
+      const data = await response.json();
+      this.recoverableSessions = data.sessions || [];
+    } catch (error) {
+      console.error('Failed to fetch recoverable sessions:', error);
+      this.recoverableSessions = [];
+    } finally {
+      this.isSessionsLoading = false;
+      this.cdr.detectChanges();
+    }
   }
-}
 
   resumeSession(sessionId: string, crm: string, object: string) {
     this.currentSessionId = sessionId;
@@ -751,7 +759,12 @@ private showSchemaLoader(): void {
       if (ch === '(') depth++;
       else if (ch === ')') depth = Math.max(0, depth - 1);
       else if (depth === 0 && sql.startsWith(' from ', i)) {
-        return sql.slice(i + 6).trim().split(/[\s,)]/)[0] || null;
+        return (
+          sql
+            .slice(i + 6)
+            .trim()
+            .split(/[\s,)]/)[0] || null
+        );
       }
     }
     return null;
@@ -859,7 +872,7 @@ private showSchemaLoader(): void {
     try {
       parsed = JSON.parse(query.replace(/\/\*[\s\S]*?\*\//g, '').trim());
     } catch {
-      return null; 
+      return null;
     }
 
     const properties = parsed?.properties;
@@ -886,187 +899,187 @@ private showSchemaLoader(): void {
     return cleaned.length > 0 ? cleaned : null;
   }
 
-migrationTimeFilter = {
-  field: '',
-  startDate: '' as string, // ISO yyyy-MM-dd
-  endDate: '' as string,   // ISO yyyy-MM-dd
-  utcOffsetMinutes: -new Date().getTimezoneOffset()
-};
+  migrationTimeFilter = {
+    field: '',
+    startDate: '' as string, // ISO yyyy-MM-dd
+    endDate: '' as string, // ISO yyyy-MM-dd
+    utcOffsetMinutes: -new Date().getTimezoneOffset()
+  };
 
-dateRangeError: string | null = null;
+  dateRangeError: string | null = null;
 
-get timeFilterFieldOptions(): { value: string; label: string }[] {
-  const crm = this.sourceSystem?.toLowerCase();
-  if (crm === 'zoho') {
+  get timeFilterFieldOptions(): { value: string; label: string }[] {
+    const crm = this.sourceSystem?.toLowerCase();
+    if (crm === 'zoho') {
+      return [
+        { value: 'Modified_Time', label: 'Last Modified' },
+        { value: 'Created_Time', label: 'Created' }
+      ];
+    }
+    if (crm === 'zendesk') {
+      return [
+        { value: 'updated', label: 'Last Updated' },
+        { value: 'created', label: 'Created' }
+      ];
+    }
+    if (crm === 'hubspot') {
+      return [
+        { value: 'hs_lastmodifieddate', label: 'Last Modified' },
+        { value: 'createdate', label: 'Created' }
+      ];
+    }
     return [
-      { value: 'Modified_Time', label: 'Last Modified' },
-      { value: 'Created_Time', label: 'Created' }
+      { value: 'LastModifiedDate', label: 'Last Modified' },
+      { value: 'CreatedDate', label: 'Created' }
     ];
   }
-  if (crm === 'zendesk') {
-    return [
-      { value: 'updated', label: 'Last Updated' },
-      { value: 'created', label: 'Created' }
-    ];
-  }
-  if (crm === 'hubspot') {
-    return [
-      { value: 'hs_lastmodifieddate', label: 'Last Modified' },
-      { value: 'createdate', label: 'Created' }
-    ];
-  }
-  return [
-    { value: 'LastModifiedDate', label: 'Last Modified' },
-    { value: 'CreatedDate', label: 'Created' }
-  ];
-}
 
-get todayIsoDate(): string {
-  return new Date().toISOString().split('T')[0];
-}
-
-get migrationFilterSummary(): string {
-  const f = this.migrationTimeFilter;
-  if (f.startDate && f.endDate) {
-    return `${f.startDate} → ${f.endDate}`;
-  }
-  if (f.startDate) {
-    return `${f.startDate} → today`;
-  }
-  return 'No Filter';
-}
-
-get isMigrationFilterActive(): boolean {
-  return !!this.migrationTimeFilter.startDate;
-}
-
-triggerLivePreview(): void {
-  if (!this.validateDateRange()) return;
-  this.applyFilter();
-  this.scheduleFileMigrationBudgetRecheck();
-}
-
-validateDateRange(): boolean {
-  this.dateRangeError = null;
-  const { startDate, endDate } = this.migrationTimeFilter;
-
-  if (!startDate && !endDate) return true;
-
-  if (endDate && !startDate) {
-    this.dateRangeError = "Please select a 'From' date as well — an end date on its own isn't enough to filter by.";
-    return false;
+  get todayIsoDate(): string {
+    return new Date().toISOString().split('T')[0];
   }
 
-  const start = new Date(startDate);
-  if (isNaN(start.getTime())) {
-    this.dateRangeError = 'Please enter a valid start date.';
-    return false;
+  get migrationFilterSummary(): string {
+    const f = this.migrationTimeFilter;
+    if (f.startDate && f.endDate) {
+      return `${f.startDate} → ${f.endDate}`;
+    }
+    if (f.startDate) {
+      return `${f.startDate} → today`;
+    }
+    return 'No Filter';
   }
 
-  if (!endDate) {
+  get isMigrationFilterActive(): boolean {
+    return !!this.migrationTimeFilter.startDate;
+  }
+
+  triggerLivePreview(): void {
+    if (!this.validateDateRange()) return;
+    this.applyFilter();
+    this.scheduleFileMigrationBudgetRecheck();
+  }
+
+  validateDateRange(): boolean {
+    this.dateRangeError = null;
+    const { startDate, endDate } = this.migrationTimeFilter;
+
+    if (!startDate && !endDate) return true;
+
+    if (endDate && !startDate) {
+      this.dateRangeError = "Please select a 'From' date as well — an end date on its own isn't enough to filter by.";
+      return false;
+    }
+
+    const start = new Date(startDate);
+    if (isNaN(start.getTime())) {
+      this.dateRangeError = 'Please enter a valid start date.';
+      return false;
+    }
+
+    if (!endDate) {
+      return true;
+    }
+
+    const end = new Date(endDate);
+    if (isNaN(end.getTime())) {
+      this.dateRangeError = 'Please enter a valid end date.';
+      return false;
+    }
+
+    if (start > end) {
+      this.dateRangeError = 'Start date must be on or before the end date.';
+      return false;
+    }
+
+    if (end > new Date(this.todayIsoDate)) {
+      this.dateRangeError = 'End date cannot be in the future.';
+      return false;
+    }
+
     return true;
   }
 
-  const end = new Date(endDate);
-  if (isNaN(end.getTime())) {
-    this.dateRangeError = 'Please enter a valid end date.';
-    return false;
+  onDateRangeChange(): void {
+    this.activeQuickRangePreset = null;
+    this.triggerLivePreview();
   }
 
-  if (start > end) {
-    this.dateRangeError = 'Start date must be on or before the end date.';
-    return false;
+  clearDateRange(): void {
+    this.migrationTimeFilter.startDate = '';
+    this.migrationTimeFilter.endDate = '';
+    this.activeQuickRangePreset = null;
+    this.dateRangeError = null;
+    this.applyFilter();
+    this.scheduleFileMigrationBudgetRecheck();
   }
 
-  if (end > new Date(this.todayIsoDate)) {
-    this.dateRangeError = 'End date cannot be in the future.';
-    return false;
-  }
+  activeQuickRangePreset: string | null = null;
 
-  return true;
-}
+  readonly quickRangePresets: { key: string; label: string }[] = [
+    { key: 'today', label: 'Today' },
+    { key: '7d', label: 'Last 7 Days' },
+    { key: '30d', label: 'Last 30 Days' },
+    { key: 'thisMonth', label: 'This Month' },
+    { key: 'lastMonth', label: 'Last Month' }
+  ];
 
-onDateRangeChange(): void {
-  this.activeQuickRangePreset = null;
-  this.triggerLivePreview();
-}
+  applyQuickRange(preset: string): void {
+    const end = new Date();
+    let start = new Date();
 
-clearDateRange(): void {
-  this.migrationTimeFilter.startDate = '';
-  this.migrationTimeFilter.endDate = '';
-  this.activeQuickRangePreset = null;
-  this.dateRangeError = null;
-  this.applyFilter();
-  this.scheduleFileMigrationBudgetRecheck();
-}
-
-activeQuickRangePreset: string | null = null;
-
-readonly quickRangePresets: { key: string; label: string }[] = [
-  { key: 'today', label: 'Today' },
-  { key: '7d', label: 'Last 7 Days' },
-  { key: '30d', label: 'Last 30 Days' },
-  { key: 'thisMonth', label: 'This Month' },
-  { key: 'lastMonth', label: 'Last Month' }
-];
-
-applyQuickRange(preset: string): void {
-  const end = new Date();
-  let start = new Date();
-
-  switch (preset) {
-    case 'today':
-      start = new Date();
-      break;
-    case '7d':
-      start.setDate(end.getDate() - 6);
-      break;
-    case '30d':
-      start.setDate(end.getDate() - 29);
-      break;
-    case 'thisMonth':
-      start = new Date(end.getFullYear(), end.getMonth(), 1);
-      break;
-    case 'lastMonth': {
-      const lastMonthStart = new Date(end.getFullYear(), end.getMonth() - 1, 1);
-      const lastMonthEnd = new Date(end.getFullYear(), end.getMonth(), 0);
-      this.setDateRange(lastMonthStart, lastMonthEnd, preset);
-      return;
+    switch (preset) {
+      case 'today':
+        start = new Date();
+        break;
+      case '7d':
+        start.setDate(end.getDate() - 6);
+        break;
+      case '30d':
+        start.setDate(end.getDate() - 29);
+        break;
+      case 'thisMonth':
+        start = new Date(end.getFullYear(), end.getMonth(), 1);
+        break;
+      case 'lastMonth': {
+        const lastMonthStart = new Date(end.getFullYear(), end.getMonth() - 1, 1);
+        const lastMonthEnd = new Date(end.getFullYear(), end.getMonth(), 0);
+        this.setDateRange(lastMonthStart, lastMonthEnd, preset);
+        return;
+      }
+      default:
+        return;
     }
-    default:
-      return;
+
+    this.setDateRange(start, end, preset);
   }
 
-  this.setDateRange(start, end, preset);
-}
-
-private setDateRange(start: Date, end: Date, preset: string): void {
-  this.migrationTimeFilter.startDate = this.toIsoDate(start);
-  this.migrationTimeFilter.endDate = this.toIsoDate(end);
-  this.activeQuickRangePreset = preset;
-  this.dateRangeError = null;
-  this.triggerLivePreview();
-}
-
-private toIsoDate(d: Date): string {
-  return d.toISOString().split('T')[0];
-}
-
-private getFilterSuffix(): string {
-  const f = this.migrationTimeFilter;
-  if (f.startDate && f.endDate) {
-    return ` (filtered: ${f.startDate} to ${f.endDate})`;
+  private setDateRange(start: Date, end: Date, preset: string): void {
+    this.migrationTimeFilter.startDate = this.toIsoDate(start);
+    this.migrationTimeFilter.endDate = this.toIsoDate(end);
+    this.activeQuickRangePreset = preset;
+    this.dateRangeError = null;
+    this.triggerLivePreview();
   }
-  if (f.startDate) {
-    return ` (filtered: ${f.startDate} to today)`;
-  }
-  return '';
-}
 
-get isEligibleForTimeFilter(): boolean {
-  const crm = this.sourceSystem?.toLowerCase();
-  return crm === 'salesforce' || crm === 'zoho' || crm === 'zendesk' || crm === 'hubspot';
-}
+  private toIsoDate(d: Date): string {
+    return d.toISOString().split('T')[0];
+  }
+
+  private getFilterSuffix(): string {
+    const f = this.migrationTimeFilter;
+    if (f.startDate && f.endDate) {
+      return ` (filtered: ${f.startDate} to ${f.endDate})`;
+    }
+    if (f.startDate) {
+      return ` (filtered: ${f.startDate} to today)`;
+    }
+    return '';
+  }
+
+  get isEligibleForTimeFilter(): boolean {
+    const crm = this.sourceSystem?.toLowerCase();
+    return crm === 'salesforce' || crm === 'zoho' || crm === 'zendesk' || crm === 'hubspot';
+  }
 
   onQueryEdited() {
     this.queryError = null;
@@ -1095,12 +1108,7 @@ get isEligibleForTimeFilter(): boolean {
     let filtered = this.mappings;
     const queryFieldSet = this.getQueryFieldFilterSet();
     if (queryFieldSet) {
-      filtered = filtered.filter(
-        (m) =>
-          m.isDropdownOpen ||
-          queryFieldSet.has((m.sourceField || '').toLowerCase()) ||
-          !!m.targetField 
-      );
+      filtered = filtered.filter((m) => m.isDropdownOpen || queryFieldSet.has((m.sourceField || '').toLowerCase()) || !!m.targetField);
     }
 
     if (this.hideMappedFields) {
@@ -1112,7 +1120,8 @@ get isEligibleForTimeFilter(): boolean {
       filtered = filtered.filter(
         (m) =>
           m.isDropdownOpen ||
-          (m.sourceLabel && m.sourceLabel.toLowerCase().includes(query)) || (m.sourceField && m.sourceField.toLowerCase().includes(query))
+          (m.sourceLabel && m.sourceLabel.toLowerCase().includes(query)) ||
+          (m.sourceField && m.sourceField.toLowerCase().includes(query))
       );
     }
 
@@ -1134,7 +1143,7 @@ get isEligibleForTimeFilter(): boolean {
   private getLiveRecordHeaders(): string[] {
     if (!this.previewRecords || this.previewRecords.length === 0) return [];
     const headerSet = new Set<string>();
-    const sampleSize = Math.min(this.previewRecords.length, 25); 
+    const sampleSize = Math.min(this.previewRecords.length, 25);
     for (let i = 0; i < sampleSize; i++) {
       Object.keys(this.previewRecords[i] || {}).forEach((k) => headerSet.add(k));
     }
@@ -1153,28 +1162,27 @@ get isEligibleForTimeFilter(): boolean {
   }
 
   getUserData(): void {
-  const storedUser = localStorage.getItem('supabase_user');
-  if (!storedUser) {
-    this.currentUser = null;
-    return;
+    const storedUser = localStorage.getItem('supabase_user');
+    if (!storedUser) {
+      this.currentUser = null;
+      return;
+    }
+    try {
+      this.currentUser = JSON.parse(storedUser);
+    } catch (error) {
+      console.error('Failed to parse user data from local storage', error);
+      this.currentUser = null;
+    }
   }
-  try {
-    this.currentUser = JSON.parse(storedUser);
-  } catch (error) {
-    console.error('Failed to parse user data from local storage', error);
-    this.currentUser = null;
-  }
-}
 
-toggleProfileDropdown(event: Event): void {
-  event.stopPropagation();
-  const wasOpen = this.isProfileDropdownOpen;
-  this.closeAllDropdowns();
-  this.isProfileDropdownOpen = !wasOpen;
-}
+  toggleProfileDropdown(event: Event): void {
+    event.stopPropagation();
+    const wasOpen = this.isProfileDropdownOpen;
+    this.closeAllDropdowns();
+    this.isProfileDropdownOpen = !wasOpen;
+  }
 
   changePreviewLimit(newLimit: number) {
-
     this.previewLimit = Number(newLimit);
 
     if (this.selectedSourceObject) {
@@ -1201,7 +1209,6 @@ toggleProfileDropdown(event: Event): void {
   get hasPendingEdits(): boolean {
     if (!this.validationResults?.invalidRecords) return false;
 
-  
     return this.validationResults.invalidRecords.some((rec: any) => rec._editedFields && Object.keys(rec._editedFields).length > 0);
   }
 
@@ -1395,7 +1402,10 @@ toggleProfileDropdown(event: Event): void {
 
             const snippetFields =
               this.sourceFields && this.sourceFields.length > 0
-                ? this.sourceFields.slice(0, 15).map((f) => f.name).join(', ')
+                ? this.sourceFields
+                    .slice(0, 15)
+                    .map((f) => f.name)
+                    .join(', ')
                 : 'Id';
 
             suggestions.push({
@@ -1411,13 +1421,22 @@ toggleProfileDropdown(event: Event): void {
             const lineText: string = model.getLineContent(position.lineNumber);
             const beforeWord = lineText.substring(0, word.startColumn - 1);
             const prevToken = beforeWord.match(/([A-Za-z0-9_.]+)\s+$/);
-            const prevField = prevToken
-              ? queryFields.find((f) => f.name.toLowerCase() === prevToken[1].toLowerCase())
-              : undefined;
+            const prevField = prevToken ? queryFields.find((f) => f.name.toLowerCase() === prevToken[1].toLowerCase()) : undefined;
 
             if (prevField) {
               const t = (prevField.type || 'string').toLowerCase();
-              const isNumeric = ['number', 'integer', 'int', 'double', 'currency', 'percent', 'float', 'long', 'bigint', 'decimal'].includes(t);
+              const isNumeric = [
+                'number',
+                'integer',
+                'int',
+                'double',
+                'currency',
+                'percent',
+                'float',
+                'long',
+                'bigint',
+                'decimal'
+              ].includes(t);
               const isDate = t.includes('date') || t.includes('time');
               const isBool = t === 'boolean';
 
@@ -1449,10 +1468,25 @@ toggleProfileDropdown(event: Event): void {
 
             // --- Keywords (only things the editor accepts AND the migration can run) ---
             const keywords = [
-              'SELECT', 'FROM', 'WHERE', 'AND', 'OR', 'NOT',
-              'LIKE', 'NOT LIKE', 'IN', 'NOT IN', 'IS NULL', 'IS NOT NULL',
-              'NULL', 'TRUE', 'FALSE', 'LIMIT',
-              ...(isSalesforce ? ['INCLUDES', 'EXCLUDES'] : ['BETWEEN', 'NOT BETWEEN', 'STARTS WITH', 'ENDS WITH', 'CONTAINS', 'NOT CONTAINS']),
+              'SELECT',
+              'FROM',
+              'WHERE',
+              'AND',
+              'OR',
+              'NOT',
+              'LIKE',
+              'NOT LIKE',
+              'IN',
+              'NOT IN',
+              'IS NULL',
+              'IS NOT NULL',
+              'NULL',
+              'TRUE',
+              'FALSE',
+              'LIMIT',
+              ...(isSalesforce
+                ? ['INCLUDES', 'EXCLUDES']
+                : ['BETWEEN', 'NOT BETWEEN', 'STARTS WITH', 'ENDS WITH', 'CONTAINS', 'NOT CONTAINS']),
               ...(this.allowOrderBy ? ['ORDER BY', 'ASC', 'DESC'] : [])
             ];
             keywords.forEach((kw) => {
@@ -1467,17 +1501,39 @@ toggleProfileDropdown(event: Event): void {
             if (!isSalesforce) {
               snippets.push(
                 { label: 'BETWEEN … AND …', text: 'BETWEEN ${1:min} AND ${2:max}', doc: 'Zoho COQL range filter.' },
-                { label: 'Datetime literal (Zoho)', text: "'${1:2026-01-01}T00:00:00+00:00'", doc: 'Zoho COQL datetime format: YYYY-MM-DDThh:mm:ss+hh:mm' }
+                {
+                  label: 'Datetime literal (Zoho)',
+                  text: "'${1:2026-01-01}T00:00:00+00:00'",
+                  doc: 'Zoho COQL datetime format: YYYY-MM-DDThh:mm:ss+hh:mm'
+                }
               );
             }
             snippets.forEach((s) =>
-              suggestions.push({ label: s.label, kind: kinds.Snippet, insertText: s.text, insertTextRules: snippet, documentation: s.doc, range: range })
+              suggestions.push({
+                label: s.label,
+                kind: kinds.Snippet,
+                insertText: s.text,
+                insertTextRules: snippet,
+                documentation: s.doc,
+                range: range
+              })
             );
 
             // --- Salesforce date literals (SOQL only) ---
             if (isSalesforce) {
-              ['TODAY', 'YESTERDAY', 'TOMORROW', 'THIS_WEEK', 'LAST_WEEK', 'THIS_MONTH', 'LAST_MONTH',
-               'THIS_QUARTER', 'LAST_QUARTER', 'THIS_YEAR', 'LAST_YEAR'].forEach((d) =>
+              [
+                'TODAY',
+                'YESTERDAY',
+                'TOMORROW',
+                'THIS_WEEK',
+                'LAST_WEEK',
+                'THIS_MONTH',
+                'LAST_MONTH',
+                'THIS_QUARTER',
+                'LAST_QUARTER',
+                'THIS_YEAR',
+                'LAST_YEAR'
+              ].forEach((d) =>
                 suggestions.push({ label: d, kind: kinds.Constant, insertText: d + ' ', detail: 'SOQL date literal', range: range })
               );
               ['LAST_N_DAYS', 'NEXT_N_DAYS', 'LAST_N_WEEKS', 'LAST_N_MONTHS', 'LAST_N_YEARS'].forEach((d) =>
@@ -1548,7 +1604,6 @@ toggleProfileDropdown(event: Event): void {
       });
     }
   }
-
 
   injectFieldAtCursor(fieldName: string) {
     if (this.monacoEditorInstance) {
@@ -1647,7 +1702,7 @@ toggleProfileDropdown(event: Event): void {
 
       this.toastr.info(
         `Keeping your mapped ${fieldWord} for ${newLabel} mode. Any without ${newMode === 'insert' ? 'create' : 'edit'} ` +
-        `access in ${this.targetSystem} will be auto-unmapped.`,
+          `access in ${this.targetSystem} will be auto-unmapped.`,
         'Mappings Retained'
       );
     } else if (confirmResult.dismiss === Swal.DismissReason.cancel) {
@@ -1671,10 +1726,7 @@ toggleProfileDropdown(event: Event): void {
       );
     } else {
       this.operationMode = previousMode;
-      this.toastr.info(
-        `Mode change cancelled -- staying on ${previousLabel} mode. Your mappings are unchanged.`,
-        'Cancelled'
-      );
+      this.toastr.info(`Mode change cancelled -- staying on ${previousLabel} mode. Your mappings are unchanged.`, 'Cancelled');
     }
 
     this.updateMappedCount();
@@ -1692,61 +1744,62 @@ toggleProfileDropdown(event: Event): void {
   }
 
   closeAllDropdowns() {
-  this.mappings.forEach((m) => (m.isDropdownOpen = false));
-  this.isSourceDropdownOpen = false;
-  this.isTargetDropdownOpen = false;
-  this.isHistoryDropdownOpen = false;
-  this.isProfileDropdownOpen = false;
-  this.isMigrationFilterOpen = false;
-}
-
-toggleMigrationFilterDropdown(event: Event) {
-  event.stopPropagation();
-  const wasOpen = this.isMigrationFilterOpen;
-  this.closeAllDropdowns();
-  this.isMigrationFilterOpen = !wasOpen;
-}
-
-onRestrictToQueryFieldsChange(): void {
-  if (!this.restrictMappingToQueryFields && this.isEligibleForTimeFilter) {
-    this.isMigrationFilterOpen = true;
+    this.mappings.forEach((m) => (m.isDropdownOpen = false));
+    this.isSourceDropdownOpen = false;
+    this.isTargetDropdownOpen = false;
+    this.isHistoryDropdownOpen = false;
+    this.isProfileDropdownOpen = false;
+    this.isMigrationFilterOpen = false;
   }
-}
 
+  toggleMigrationFilterDropdown(event: Event) {
+    event.stopPropagation();
+    const wasOpen = this.isMigrationFilterOpen;
+    this.closeAllDropdowns();
+    this.isMigrationFilterOpen = !wasOpen;
+  }
 
-openReviewPanel(): void {
-  this.reviewPanelExpanded = false;
-  this.reviewPanelMinimized = false;
-  this.reviewPanelLeft = Math.max(20, (window.innerWidth - this.reviewPanelDefaultWidth) / 2);
-  this.reviewPanelTop = Math.max(20, (window.innerHeight - this.reviewPanelDefaultHeight) / 2);
-  this.showReviewPanel = true;
-}
+  onRestrictToQueryFieldsChange(): void {
+    if (!this.restrictMappingToQueryFields && this.isEligibleForTimeFilter) {
+      this.isMigrationFilterOpen = true;
+    }
+  }
 
-startReviewPanelDrag(event: MouseEvent): void {
-  if (this.reviewPanelExpanded) return;
-  if ((event.target as HTMLElement).closest('button')) return;
+  openReviewPanel(): void {
+    this.reviewPanelExpanded = false;
+    this.reviewPanelMinimized = false;
+    this.reviewPanelLeft = Math.max(20, (window.innerWidth - this.reviewPanelDefaultWidth) / 2);
+    this.reviewPanelTop = Math.max(20, (window.innerHeight - this.reviewPanelDefaultHeight) / 2);
+    this.showReviewPanel = true;
+  }
 
-  const panelEl = (event.currentTarget as HTMLElement).closest('.floating-review-panel') as HTMLElement;
-  if (!panelEl) return;
+  startReviewPanelDrag(event: MouseEvent): void {
+    if (this.reviewPanelExpanded) return;
+    if ((event.target as HTMLElement).closest('button')) return;
 
-  const rect = panelEl.getBoundingClientRect();
-  this.reviewPanelDragOffset = { x: event.clientX - rect.left, y: event.clientY - rect.top };
-  this.reviewPanelDragging = true;
-  this.beginDrag((e) => this.onReviewPanelDrag(e), () => (this.reviewPanelDragging = false));
-  event.preventDefault();
-}
+    const panelEl = (event.currentTarget as HTMLElement).closest('.floating-review-panel') as HTMLElement;
+    if (!panelEl) return;
 
-onReviewPanelDrag(event: MouseEvent): void {
-  if (!this.reviewPanelDragging) return;
+    const rect = panelEl.getBoundingClientRect();
+    this.reviewPanelDragOffset = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    this.reviewPanelDragging = true;
+    this.beginDrag(
+      (e) => this.onReviewPanelDrag(e),
+      () => (this.reviewPanelDragging = false)
+    );
+    event.preventDefault();
+  }
 
-  const margin = 60;
-  const maxLeft = window.innerWidth - margin;
-  const maxTop = window.innerHeight - margin;
+  onReviewPanelDrag(event: MouseEvent): void {
+    if (!this.reviewPanelDragging) return;
 
-  this.reviewPanelLeft = Math.min(Math.max(event.clientX - this.reviewPanelDragOffset.x, 0), maxLeft);
-  this.reviewPanelTop = Math.min(Math.max(event.clientY - this.reviewPanelDragOffset.y, 0), maxTop);
-}
+    const margin = 60;
+    const maxLeft = window.innerWidth - margin;
+    const maxTop = window.innerHeight - margin;
 
+    this.reviewPanelLeft = Math.min(Math.max(event.clientX - this.reviewPanelDragOffset.x, 0), maxLeft);
+    this.reviewPanelTop = Math.min(Math.max(event.clientY - this.reviewPanelDragOffset.y, 0), maxTop);
+  }
 
   // --- ADD THIS TEMPLATE CONSTANT ---
   readonly ZENDESK_CUSTOM_OBJECT_TEMPLATE = `/* Zendesk Custom Object Query Template 
@@ -1912,7 +1965,9 @@ onReviewPanelDrag(event: MouseEvent): void {
   }
 
   getFieldAccessViolationsLabel(): string {
-    return this.getFieldAccessViolations().map((v) => v.label).join(', ');
+    return this.getFieldAccessViolations()
+      .map((v) => v.label)
+      .join(', ');
   }
 
   getIncompleteReferenceMappings(): string[] {
@@ -1931,8 +1986,8 @@ onReviewPanelDrag(event: MouseEvent): void {
       if (fieldMeta && !this.isFieldWritable(fieldMeta)) {
         this.toastr.error(
           `"${fieldMeta.label}" can't be mapped -- the connected ${this.targetSystem} user doesn't have field-level ` +
-          `${this.operationMode === 'insert' ? 'create' : 'edit'} access to it. Choose a different field, or connect ` +
-          `with a user that has write access to it.`,
+            `${this.operationMode === 'insert' ? 'create' : 'edit'} access to it. Choose a different field, or connect ` +
+            `with a user that has write access to it.`,
           'No Write Access'
         );
         mapping._blockedTargetField = fieldMeta.name;
@@ -1943,7 +1998,7 @@ onReviewPanelDrag(event: MouseEvent): void {
     }
 
     mapping.targetField = fieldName;
-     mapping.syncPicklistValues = false;
+    mapping.syncPicklistValues = false;
     mapping.isDropdownOpen = false;
     delete mapping._mappedBy;
     delete mapping._blockedTargetField;
@@ -2022,10 +2077,7 @@ onReviewPanelDrag(event: MouseEvent): void {
       this.mappings.filter((m) => m.sourceField !== sourceFieldName && m.targetField).map((m) => m.targetField)
     );
     let filtered = this.targetFields.filter(
-      (t) =>
-        !claimedByOtherRows.has(t.name) &&
-        !this.isSystemManagedField(t.name) &&
-        this.isFieldWritable(t)
+      (t) => !claimedByOtherRows.has(t.name) && !this.isSystemManagedField(t.name) && this.isFieldWritable(t)
     );
 
     if (this.isStrictMapping) {
@@ -2091,9 +2143,7 @@ onReviewPanelDrag(event: MouseEvent): void {
 
   private prefetchParentFieldMetadata(): void {
     const isHubspotTarget = (this.targetCrmId || '').toLowerCase() === 'hubspot';
-    const parentObjects = this.getAllReferencedParentObjects().filter(
-      (n) => !(isHubspotTarget && n.toUpperCase() === 'OWNER')
-    );
+    const parentObjects = this.getAllReferencedParentObjects().filter((n) => !(isHubspotTarget && n.toUpperCase() === 'OWNER'));
     this.parentFieldsCache = {};
 
     if (parentObjects.length === 0) {
@@ -2123,12 +2173,15 @@ onReviewPanelDrag(event: MouseEvent): void {
           this.cdr.detectChanges();
         },
         error: (err) => {
-        if (isAuthExpiredError(err)) { this.handleSessionExpired(getExpiredSidesFromError(err)); return; }
+          if (isAuthExpiredError(err)) {
+            this.handleSessionExpired(getExpiredSidesFromError(err));
+            return;
+          }
           console.error('Failed to load parent object metadata for External ID matching:', err);
           this.isLoadingParentFields = false;
           this.toastr.warning(
             'Could not load field metadata for one or more referenced objects (e.g. Account) -- ' +
-            'the "Match By" list may be incomplete. Reference fields will default to matching by Id.',
+              'the "Match By" list may be incomplete. Reference fields will default to matching by Id.',
             'Reference Metadata Failed'
           );
           this.cdr.detectChanges();
@@ -2155,7 +2208,6 @@ onReviewPanelDrag(event: MouseEvent): void {
 
   getParentExternalIdOptions(mapping: MappingRow): FieldMeta[] {
     const eligible = this.getParentExternalIdFields(mapping).map((f) => {
-
       const isTrueExternalId = f.name === 'Id' || !!f.externalId || !!f.idLookup;
       const tag = isTrueExternalId ? '' : ' -- Unique only, not flagged External ID';
       return {
@@ -2318,7 +2370,7 @@ onReviewPanelDrag(event: MouseEvent): void {
           ? '{\n  "filter": {\n    "$and": [\n      { "custom_object_fields.your_field": { "$eq": "value" } }\n    ]\n  }\n}'
           : 'e.g., type:ticket status<solved created>2023-01-01',
         helpText: isCustom
-          ? "Use JSON. Prefix custom fields with 'custom_object_fields.'. Leave blank for all records. Add a top-level \"fields\": [...] array to restrict which fields are mappable."
+          ? 'Use JSON. Prefix custom fields with \'custom_object_fields.\'. Leave blank for all records. Add a top-level "fields": [...] array to restrict which fields are mappable.'
           : 'Use Zendesk native search syntax to filter by tags, status, or dates.',
         icon: 'icon-search',
         buttonText: 'Apply Filter',
@@ -2329,12 +2381,13 @@ onReviewPanelDrag(event: MouseEvent): void {
         title: 'HubSpot Search Filter',
         placeholder:
           '{\n  "filterGroups": [\n    {\n      "filters": [\n        { "propertyName": "hs_object_id", "operator": "GT", "value": "0" }\n      ]\n    }\n  ]\n}',
-        helpText: 'Use HubSpot JSON search syntax to filter records. Leave blank to fetch all. Add a top-level "properties": [...] array to restrict which fields are returned and mappable.',
+        helpText:
+          'Use HubSpot JSON search syntax to filter records. Leave blank to fetch all. Add a top-level "properties": [...] array to restrict which fields are returned and mappable.',
         icon: 'icon-filter',
         buttonText: 'Apply Filter',
         loadingText: 'Filtering...'
       };
-       } else if (crm === 'salesforce') {
+    } else if (crm === 'salesforce') {
       return {
         title: 'SOQL Query Editor',
         placeholder: 'e.g., SELECT Id, Name FROM Account WHERE Amount > 5000 LIMIT 100',
@@ -2439,7 +2492,7 @@ onReviewPanelDrag(event: MouseEvent): void {
         throw new Error(errorData.detail || 'Failed to fetch filtered data.');
       }
 
-            const data = await response.json();
+      const data = await response.json();
       this.previewRecords = data.records || [];
       this.loadSourceObjectCount(this.selectedSourceObject, safeQuery, this.migrationTimeFilter);
       const filterSuffix = this.getFilterSuffix();
@@ -2460,7 +2513,11 @@ onReviewPanelDrag(event: MouseEvent): void {
     }
   }
 
-  async loadSourceObjectCount(objectName: string, query: string = '', timeFilter: { field: string; startDate: string; endDate: string; utcOffsetMinutes: number } | null = null) {
+  async loadSourceObjectCount(
+    objectName: string,
+    query: string = '',
+    timeFilter: { field: string; startDate: string; endDate: string; utcOffsetMinutes: number } | null = null
+  ) {
     if (!objectName || !this.sourceCrmId) {
       this.selectedSourceObjectCount = null;
       return;
@@ -2518,9 +2575,7 @@ onReviewPanelDrag(event: MouseEvent): void {
     if (!raw) return [];
     const items = Array.isArray(raw) ? raw : [raw];
     return items
-      .map((r: any) =>
-        typeof r === 'string' ? r : (r?.module?.api_name || r?.api_name || r?.name || r?.apiName || '')
-      )
+      .map((r: any) => (typeof r === 'string' ? r : r?.module?.api_name || r?.api_name || r?.name || r?.apiName || ''))
       .filter((r: string) => !!r);
   }
 
@@ -2539,7 +2594,6 @@ onReviewPanelDrag(event: MouseEvent): void {
 
     const queryLower = this.customQuery.trim().toLowerCase();
     const crm = this.sourceCrmId.toLowerCase();
-
 
     const applySquiggle = (errorMsg: string, offendingText: string): boolean => {
       this.queryError = errorMsg;
@@ -2709,7 +2763,8 @@ onReviewPanelDrag(event: MouseEvent): void {
         }
       }
 
-      const sqlRegex = /\b([a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)*)(?:\s*(?:<>|!=|<=|>=|=|<|>)|\s+(?:like|is(?:\s+not)?))\s*('(?:[^'\\]|\\.)*'|[^\s()',]+)/gi;
+      const sqlRegex =
+        /\b([a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)*)(?:\s*(?:<>|!=|<=|>=|=|<|>)|\s+(?:like|is(?:\s+not)?))\s*('(?:[^'\\]|\\.)*'|[^\s()',]+)/gi;
       const reservedWords = new Set(['select', 'from', 'where', 'and', 'or', 'null', 'is', 'like', 'not']);
       const numericTypes = new Set(['number', 'currency', 'double', 'int', 'integer', 'percent', 'long', 'bigint', 'decimal', 'float']);
 
@@ -2776,50 +2831,55 @@ onReviewPanelDrag(event: MouseEvent): void {
       sourceObjs: this.mappingApi.getObjects(this.sourceCrmId, 'source'),
       targetObjs: this.mappingApi.getObjects(this.targetCrmId, 'target')
     })
-    .pipe(takeUntil(this.mappingCancel$))
-    .subscribe({
-      next: ({ sourceObjs, targetObjs }) => {
-        this.sourceEntities = sourceObjs || [];
-        this.targetEntities = targetObjs || [];
+      .pipe(takeUntil(this.mappingCancel$))
+      .subscribe({
+        next: ({ sourceObjs, targetObjs }) => {
+          this.sourceEntities = sourceObjs || [];
+          this.targetEntities = targetObjs || [];
 
-        if (this.sourceEntities.length > 0) {
-          const defaultSrc = this.sourceEntities.find(
-            (e) =>
-              e.name.toLowerCase().includes('account') ||
-              e.name.toLowerCase().includes('ticket') ||
-              e.name.toLowerCase().includes('contacts')
-          );
-          this.selectedSourceObject = defaultSrc ? defaultSrc.name : this.sourceEntities[0].name;
+          if (this.sourceEntities.length > 0) {
+            const defaultSrc = this.sourceEntities.find(
+              (e) =>
+                e.name.toLowerCase().includes('account') ||
+                e.name.toLowerCase().includes('ticket') ||
+                e.name.toLowerCase().includes('contacts')
+            );
+            this.selectedSourceObject = defaultSrc ? defaultSrc.name : this.sourceEntities[0].name;
 
-          this.buildDefaultQuery(this.selectedSourceObject);
-          this.loadSourceObjectCount(this.selectedSourceObject);
+            this.buildDefaultQuery(this.selectedSourceObject);
+            this.loadSourceObjectCount(this.selectedSourceObject);
+          }
+
+          if (this.targetEntities.length > 0) {
+            const defaultTgt = this.targetEntities.find(
+              (e) =>
+                e.name.toLowerCase().includes('account') ||
+                e.name.toLowerCase().includes('user') ||
+                e.name.toLowerCase().includes('contacts')
+            );
+            this.selectedTargetObject = defaultTgt ? defaultTgt.name : this.targetEntities[0].name;
+          }
+
+          this.cdr.detectChanges();
+          this.loadMetadata();
+
+          this.isGlobalLoading = false;
+          this.cdr.detectChanges();
+          this.openPendingRecovery();
+        },
+        error: (err) => {
+          if (isAuthExpiredError(err)) {
+            this.handleSessionExpired(getExpiredSidesFromError(err));
+            return;
+          }
+          console.error('Failed to preload base entity dropdowns:', err);
+          this.logMessages.unshift(`Configuration Error: Could not fetch core CRM schemas.`);
+          this.isLoading = false;
+          this.isGlobalLoading = false;
+          this.cdr.detectChanges();
+          this.openPendingRecovery();
         }
-
-        if (this.targetEntities.length > 0) {
-          const defaultTgt = this.targetEntities.find(
-            (e) =>
-              e.name.toLowerCase().includes('account') || e.name.toLowerCase().includes('user') || e.name.toLowerCase().includes('contacts')
-          );
-          this.selectedTargetObject = defaultTgt ? defaultTgt.name : this.targetEntities[0].name;
-        }
-
-        this.cdr.detectChanges();
-        this.loadMetadata();
-
-        this.isGlobalLoading = false;
-        this.cdr.detectChanges();
-        this.openPendingRecovery();
-      },
-      error: (err) => {
-        if (isAuthExpiredError(err)) { this.handleSessionExpired(getExpiredSidesFromError(err)); return; }
-        console.error('Failed to preload base entity dropdowns:', err);
-        this.logMessages.unshift(`Configuration Error: Could not fetch core CRM schemas.`);
-        this.isLoading = false;
-        this.isGlobalLoading = false;
-        this.cdr.detectChanges();
-        this.openPendingRecovery();
-      }
-    });
+      });
   }
 
   insertFieldIntoQuery(event: Event) {
@@ -2834,6 +2894,7 @@ onReviewPanelDrag(event: MouseEvent): void {
   }
 
   loadMetadata() {
+    this.chatbotContext.clearMappingContext();
     if (!this.selectedSourceObject || !this.selectedTargetObject) {
       this.isLoading = false;
       this.cdr.detectChanges();
@@ -2889,7 +2950,6 @@ onReviewPanelDrag(event: MouseEvent): void {
           this.reviewFilter = 'mapped';
           this.mappingSearchQuery = '';
 
-  
           this.externalIdField = '';
           this.jobStatus = 'Idle';
           this.validationResults = null;
@@ -2911,7 +2971,10 @@ onReviewPanelDrag(event: MouseEvent): void {
           }
         },
         error: (err) => {
-        if (isAuthExpiredError(err)) { this.handleSessionExpired(getExpiredSidesFromError(err)); return; }
+          if (isAuthExpiredError(err)) {
+            this.handleSessionExpired(getExpiredSidesFromError(err));
+            return;
+          }
           console.error('Metadata payload extraction failed:', err);
           this.logMessages.unshift(`API Error: Unable to fetch live dataset metrics from ${this.sourceSystem}.`);
           this.isLoading = false;
@@ -2920,7 +2983,6 @@ onReviewPanelDrag(event: MouseEvent): void {
       });
   }
 
-  
   private cancelPendingMappingWork(): void {
     this.mappingCancel$.next();
 
@@ -2931,7 +2993,7 @@ onReviewPanelDrag(event: MouseEvent): void {
 
   clearMapping(mapping: any) {
     mapping.targetField = '';
-     mapping.syncPicklistValues = false;
+    mapping.syncPicklistValues = false;
     mapping.relationalExtIdField = '';
     delete mapping._mappedBy;
     delete mapping._blockedTargetField;
@@ -2968,7 +3030,7 @@ onReviewPanelDrag(event: MouseEvent): void {
     // PHASE 1: SYNCHRONOUS LOCAL TEXT MATCHING
     // =========================================================
     const claimedTargetFields = new Set<string>(this.mappings.filter((m) => m.targetField).map((m) => m.targetField));
-    const queryFieldSet = this.getQueryFieldFilterSet(); 
+    const queryFieldSet = this.getQueryFieldFilterSet();
 
     this.mappings.forEach((m) => {
       if (m.targetField) return;
@@ -3132,84 +3194,92 @@ onReviewPanelDrag(event: MouseEvent): void {
           .getAiAutoMapping(currentChunk, this.targetFields)
           .pipe(takeUntil(this.mappingCancel$))
           .subscribe({
-          next: (response: any) => {
-            if (response && Array.isArray(response.mappings)) {
-              response.mappings.forEach((backendMap: any) => {
-                const localRow = this.mappings.find((m) => m.sourceField === backendMap.sourceField);
-                const targetAlreadyClaimed = this.mappings.some(
-                  (m) => m.sourceField !== backendMap.sourceField && m.targetField === backendMap.targetField
-                );
- 
-                const isStillValidTarget = backendMap.targetField && targetFieldsAtRequestTime.has(backendMap.targetField);
-                const suggestedFieldMeta = backendMap.targetField
-                  ? this.targetFields.find((f) => f.name === backendMap.targetField)
-                  : undefined;
-                const isWritable = this.isFieldWritable(suggestedFieldMeta);
-                const sourceFieldMeta = this.sourceFields.find((sf) => sf.name === backendMap.sourceField);
-                const typeCompatible =
-                  !suggestedFieldMeta || !sourceFieldMeta || this.areTypesCompatible(sourceFieldMeta.type, suggestedFieldMeta.type);
+            next: (response: any) => {
+              if (response && Array.isArray(response.mappings)) {
+                response.mappings.forEach((backendMap: any) => {
+                  const localRow = this.mappings.find((m) => m.sourceField === backendMap.sourceField);
+                  const targetAlreadyClaimed = this.mappings.some(
+                    (m) => m.sourceField !== backendMap.sourceField && m.targetField === backendMap.targetField
+                  );
 
-                if (localRow && !localRow.targetField && isStillValidTarget && !targetAlreadyClaimed && isWritable && typeCompatible) {
-                  localRow.targetField = backendMap.targetField;
+                  const isStillValidTarget = backendMap.targetField && targetFieldsAtRequestTime.has(backendMap.targetField);
+                  const suggestedFieldMeta = backendMap.targetField
+                    ? this.targetFields.find((f) => f.name === backendMap.targetField)
+                    : undefined;
+                  const isWritable = this.isFieldWritable(suggestedFieldMeta);
+                  const sourceFieldMeta = this.sourceFields.find((sf) => sf.name === backendMap.sourceField);
+                  const typeCompatible =
+                    !suggestedFieldMeta || !sourceFieldMeta || this.areTypesCompatible(sourceFieldMeta.type, suggestedFieldMeta.type);
 
-                  if (typeof this.isReferenceField === 'function' && this.isReferenceField(backendMap.targetField)) {
-                    localRow.relationalExtIdField = 'Id';
+                  if (localRow && !localRow.targetField && isStillValidTarget && !targetAlreadyClaimed && isWritable && typeCompatible) {
+                    localRow.targetField = backendMap.targetField;
+
+                    if (typeof this.isReferenceField === 'function' && this.isReferenceField(backendMap.targetField)) {
+                      localRow.relationalExtIdField = 'Id';
+                    }
+                    localRow._mappedBy = 'ai';
+                    delete localRow._blockedTargetField;
+                    delete localRow._blockedTargetLabel;
+                    aiMatchCount++;
+                  } else if (
+                    localRow &&
+                    !localRow.targetField &&
+                    isStillValidTarget &&
+                    !targetAlreadyClaimed &&
+                    !isWritable &&
+                    typeCompatible &&
+                    suggestedFieldMeta
+                  ) {
+                    localRow._blockedTargetField = suggestedFieldMeta.name;
+                    localRow._blockedTargetLabel = suggestedFieldMeta.label;
                   }
-                  localRow._mappedBy = 'ai';
-                  delete localRow._blockedTargetField;
-                  delete localRow._blockedTargetLabel;
-                  aiMatchCount++;
-                } else if (
-                  localRow && !localRow.targetField && isStillValidTarget && !targetAlreadyClaimed &&
-                  !isWritable && typeCompatible && suggestedFieldMeta
-                ) {
-                  localRow._blockedTargetField = suggestedFieldMeta.name;
-                  localRow._blockedTargetLabel = suggestedFieldMeta.label;
-                }
+                });
+              }
+
+              currentChunk.forEach((field) => {
+                const mappingRow = this.mappings.find((m) => m.sourceField === field.name);
+                if (mappingRow) mappingRow._isAiProcessing = false;
               });
-            }
 
-            currentChunk.forEach((field) => {
-              const mappingRow = this.mappings.find((m) => m.sourceField === field.name);
-              if (mappingRow) mappingRow._isAiProcessing = false;
-            });
+              this.autoMapProgress.current += currentChunk.length;
+              this.mappings = [...this.mappings];
+              this.cdr.detectChanges();
 
-            this.autoMapProgress.current += currentChunk.length;
-            this.mappings = [...this.mappings];
-            this.cdr.detectChanges();
+              if (typeof this.updateMappedCount === 'function') this.updateMappedCount();
 
-            if (typeof this.updateMappedCount === 'function') this.updateMappedCount();
+              currentIndex += CHUNK_SIZE;
+              processNextChunk();
+            },
+            error: (error: any) => {
+              if (isAuthExpiredError(error)) {
+                this.handleSessionExpired(getExpiredSidesFromError(error));
+                return;
+              }
+              console.error('[FRONTEND ERROR]: AI Chunk failed:', error);
+              this.isAutoMapping = false;
 
-            currentIndex += CHUNK_SIZE;
-            processNextChunk();
-          },
-          error: (error: any) => {
-        if (isAuthExpiredError(error)) { this.handleSessionExpired(getExpiredSidesFromError(error)); return; }
-            console.error('[FRONTEND ERROR]: AI Chunk failed:', error);
-            this.isAutoMapping = false;
+              this.mappings.forEach((m) => (m._isAiProcessing = false));
+              this.mappings = [...this.mappings];
 
-            this.mappings.forEach((m) => (m._isAiProcessing = false));
-            this.mappings = [...this.mappings];
+              if (typeof this.updateMappedCount === 'function') this.updateMappedCount();
+              this.reviewFilter = heuristicMatchCount > 0 ? 'mapped' : 'unmapped';
+              this.openReviewPanel();
+              this.cdr.detectChanges();
 
-            if (typeof this.updateMappedCount === 'function') this.updateMappedCount();
-            this.reviewFilter = heuristicMatchCount > 0 ? 'mapped' : 'unmapped';
-            this.openReviewPanel();
-            this.cdr.detectChanges();
-
-            if (this.toastr) {
-              if (error.status === 404) {
-                this.toastr.error('Backend endpoint not found (404).', 'Connection Error');
-              } else if (heuristicMatchCount > 0) {
-                this.toastr.warning(
-                  `The SureShift Agent connection was interrupted, but ${heuristicMatchCount} field(s) matched by rules were kept.`,
-                  'Incomplete'
-                );
-              } else {
-                this.toastr.warning('The SureShift Agent connection was interrupted. Partial mappings saved.', 'Incomplete');
+              if (this.toastr) {
+                if (error.status === 404) {
+                  this.toastr.error('Backend endpoint not found (404).', 'Connection Error');
+                } else if (heuristicMatchCount > 0) {
+                  this.toastr.warning(
+                    `The SureShift Agent connection was interrupted, but ${heuristicMatchCount} field(s) matched by rules were kept.`,
+                    'Incomplete'
+                  );
+                } else {
+                  this.toastr.warning('The SureShift Agent connection was interrupted. Partial mappings saved.', 'Incomplete');
+                }
               }
             }
-          }
-        });
+          });
       };
 
       processNextChunk();
@@ -3267,14 +3337,51 @@ onReviewPanelDrag(event: MouseEvent): void {
     if (autoUnmappedLabels.length > 0) {
       this.toastr.warning(
         `Automatically unmapped ${autoUnmappedLabels.length} field(s) with no field-level write access for the ` +
-        `connected ${this.targetSystem} user (${this.operationMode.toUpperCase()} mode): ${autoUnmappedLabels.join(', ')}.`,
+          `connected ${this.targetSystem} user (${this.operationMode.toUpperCase()} mode): ${autoUnmappedLabels.join(', ')}.`,
         'Mapping Adjusted'
       );
     }
 
     this.mappedCount = this.mappings.filter((m) => m.targetField !== '').length;
+    this.syncChatbotMappingContext();
     this.rebuildErrorColumnCache();
     this.cdr.markForCheck();
+  }
+
+  private syncChatbotMappingContext(): void {
+    if (!this.selectedSourceObject || !this.selectedTargetObject || !this.sourceFields.length || !this.targetFields.length) {
+      return;
+    }
+
+    this.chatbotContext.setMappingContext({
+      sourceCrm: this.sourceCrmId,
+      targetCrm: this.targetCrmId,
+      sourceObject: this.selectedSourceObject,
+      targetObject: this.selectedTargetObject,
+      sourceFields: this.sourceFields.slice(0, 200).map((field) => ({
+        name: field.name,
+        label: field.label,
+        type: field.type,
+        description: field.description
+      })),
+      targetFields: this.targetFields.slice(0, 200).map((field) => ({
+        name: field.name,
+        label: field.label,
+        type: field.type,
+        description: field.description,
+        required: !!(field.required || field.isRequired),
+        referenceTo: field.referenceTo
+      })),
+      mappings: this.mappings
+        .filter((mapping) => !!mapping.targetField)
+        .slice(0, 200)
+        .map((mapping) => ({
+          sourceField: mapping.sourceField,
+          targetField: mapping.targetField,
+          relationalExtIdField: mapping.relationalExtIdField,
+          parentObjectName: mapping.parentObjectName
+        }))
+    });
   }
 
   isMappingBlockedByWriteAccess(mapping: MappingRow): boolean {
@@ -3295,8 +3402,8 @@ onReviewPanelDrag(event: MouseEvent): void {
       const fieldList = accessViolations.map((v) => v.label).join(', ');
       this.toastr.error(
         `The connected ${this.targetSystem} user doesn't have write access to: ${fieldList}. ` +
-        `Remove ${accessViolations.length > 1 ? 'these fields' : 'this field'} from the mapping, or connect ` +
-        `with a user that has field-level ${this.operationMode === 'insert' ? 'create' : 'edit'} rights, before validating.`,
+          `Remove ${accessViolations.length > 1 ? 'these fields' : 'this field'} from the mapping, or connect ` +
+          `with a user that has field-level ${this.operationMode === 'insert' ? 'create' : 'edit'} rights, before validating.`,
         'No Field-Level Write Access'
       );
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -3334,7 +3441,7 @@ onReviewPanelDrag(event: MouseEvent): void {
       this.jobStatus = 'Validation Failed';
       this.toastr.error(
         `"${this.getTargetFieldLabel(this.externalIdField)}" isn't marked as an External ID (or indexed/lookup) field in ${this.targetSystem}, ` +
-        `so it can't be used to match records for ${this.operationMode.toUpperCase()}. Mark the field as an External ID in ${this.targetSystem} Setup, or choose a different field.`,
+          `so it can't be used to match records for ${this.operationMode.toUpperCase()}. Mark the field as an External ID in ${this.targetSystem} Setup, or choose a different field.`,
         'Field Not Usable for Matching'
       );
       return;
@@ -3347,9 +3454,10 @@ onReviewPanelDrag(event: MouseEvent): void {
     ) {
       this.jobStatus = 'Validation Failed';
       const rawMapping = this.mappings.find((m) => m.targetField === this.externalIdField);
-      const message = rawMapping && this.getQueryFieldFilterSet()
-        ? `Your External ID source field "${rawMapping.sourceField}" isn't in your query's SELECT list, so it won't be extracted. Add it to your query, or unmap it and choose a field the query actually selects.`
-        : `The External ID field "${this.getTargetFieldLabel(this.externalIdField)}" isn't mapped to a source column, so every record would fail to match. Map a source field to it first.`;
+      const message =
+        rawMapping && this.getQueryFieldFilterSet()
+          ? `Your External ID source field "${rawMapping.sourceField}" isn't in your query's SELECT list, so it won't be extracted. Add it to your query, or unmap it and choose a field the query actually selects.`
+          : `The External ID field "${this.getTargetFieldLabel(this.externalIdField)}" isn't mapped to a source column, so every record would fail to match. Map a source field to it first.`;
       this.toastr.error(message, 'External ID Not Mapped');
       return;
     }
@@ -3382,17 +3490,17 @@ onReviewPanelDrag(event: MouseEvent): void {
     this.cdr.detectChanges();
 
     const activeMappings = this.restrictToQueryFields(this.mappings.filter((m) => m.targetField)).map((m) => {
-        const targetMeta = this.targetFields.find((t) => t.name === m.targetField);
-        return {
-          csvField: m.sourceField,
-          sfField: m.targetField,
-          sourceField: m.sourceField,
-          targetField: m.targetField,
-          type: targetMeta?.type || 'string',
-          isRequired: targetMeta?.isRequired || targetMeta?.required || false,
-          syncPicklistValues: this.canSyncPicklist(m) && !!m.syncPicklistValues
-        };
-      });
+      const targetMeta = this.targetFields.find((t) => t.name === m.targetField);
+      return {
+        csvField: m.sourceField,
+        sfField: m.targetField,
+        sourceField: m.sourceField,
+        targetField: m.targetField,
+        type: targetMeta?.type || 'string',
+        isRequired: targetMeta?.isRequired || targetMeta?.required || false,
+        syncPicklistValues: this.canSyncPicklist(m) && !!m.syncPicklistValues
+      };
+    });
 
     const sfRules: any = {};
     this.targetFields.forEach((field) => {
@@ -3433,7 +3541,6 @@ onReviewPanelDrag(event: MouseEvent): void {
       authToken: localStorage.getItem('supabase_token') || '',
       migrationTimeFilter: this.migrationTimeFilter
     };
-
 
     this.closeSocket(this.validationSocket);
     this.resetValidationBuffer();
@@ -3590,9 +3697,17 @@ onReviewPanelDrag(event: MouseEvent): void {
 
       if (b.error) {
         this.validationError = b.error;
-      } else if (b.status === 'Validation Failed' && !b.invalidRecords?.length && !(this.aggregateStats.invalid > 0) && !this.validationError) {
+      } else if (
+        b.status === 'Validation Failed' &&
+        !b.invalidRecords?.length &&
+        !(this.aggregateStats.invalid > 0) &&
+        !this.validationError
+      ) {
         const problem = [...b.logs].reverse().find((l) => /error|fail|exception|denied|invalid|limit|timeout/i.test(l));
-        this.validationError = { title: 'Validation failed', detail: problem || 'The engine reported a failure without details. Check the log below.' };
+        this.validationError = {
+          title: 'Validation failed',
+          detail: problem || 'The engine reported a failure without details. Check the log below.'
+        };
       }
 
       if (b.terminal) this.isValidating = false;
@@ -3665,11 +3780,7 @@ onReviewPanelDrag(event: MouseEvent): void {
 
     this.sortedErrorTableFields = [...withErr, ...clean];
     this.errorColumnCount = withErr.length;
-    this.visibleErrorColumns = this.showCleanColumns
-      ? this.sortedErrorTableFields
-      : withErr.length > 0
-        ? withErr
-        : clean.slice(0, 8);
+    this.visibleErrorColumns = this.showCleanColumns ? this.sortedErrorTableFields : withErr.length > 0 ? withErr : clean.slice(0, 8);
   }
 
   private indexInvalidRecords(records: any[], serverSummary?: ErrorSummaryItem[]): void {
@@ -3697,22 +3808,30 @@ onReviewPanelDrag(event: MouseEvent): void {
     }
 
     this.errorSummaryIsSample = !serverSummary;
-    this.validationErrorSummary = (serverSummary || Array.from(groups.values()))
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 15);
+    this.validationErrorSummary = (serverSummary || Array.from(groups.values())).sort((a, b) => b.count - a.count).slice(0, 15);
   }
 
   private describeSocketClose(event: CloseEvent): ValidationErrorInfo {
     const code = event.code;
     const reason = event.reason ? ` (${event.reason})` : '';
     if (code === 1009) {
-      return { title: 'Validation result too large', detail: `The server sent a message bigger than the connection allows${reason}. Narrow the query/date filter, or ask the backend to cap the invalid-record payload.` };
+      return {
+        title: 'Validation result too large',
+        detail: `The server sent a message bigger than the connection allows${reason}. Narrow the query/date filter, or ask the backend to cap the invalid-record payload.`
+      };
     }
     if (code === 1006) {
-      return { title: 'Connection dropped during validation', detail: 'The stream ended without a final result (proxy idle timeout, server restart or network drop). Re-run validation; for very large sets use a date filter or LIMIT.' };
+      return {
+        title: 'Connection dropped during validation',
+        detail:
+          'The stream ended without a final result (proxy idle timeout, server restart or network drop). Re-run validation; for very large sets use a date filter or LIMIT.'
+      };
     }
     if (code === 1011) {
-      return { title: 'Validation engine error', detail: `The server hit an internal error while validating${reason}. Check the backend logs.` };
+      return {
+        title: 'Validation engine error',
+        detail: `The server hit an internal error while validating${reason}. Check the backend logs.`
+      };
     }
     return { title: 'Validation stream closed early', detail: `Closed with code ${code}${reason} before a result arrived.` };
   }
@@ -3775,7 +3894,6 @@ onReviewPanelDrag(event: MouseEvent): void {
           this.migrationSocket.close();
         }
 
-
         forkJoin([
           this.crmAuthService.disconnectCrm('source').pipe(catchError(() => of(null))),
           this.crmAuthService.disconnectCrm('target').pipe(catchError(() => of(null)))
@@ -3818,10 +3936,12 @@ onReviewPanelDrag(event: MouseEvent): void {
 
   private rememberRun(runId: string): void {
     localStorage.setItem(ApiMappingComponent.LAST_RUN_KEY, runId);
+    this.chatbotContext.setRunId(runId);
   }
 
   private forgetRun(): void {
     localStorage.removeItem(ApiMappingComponent.LAST_RUN_KEY);
+    this.chatbotContext.setRunId(null);
   }
 
   // ======================================================================================
@@ -3994,7 +4114,14 @@ onReviewPanelDrag(event: MouseEvent): void {
   isLoadingQueued = false;
   massPreview: { field: string; value: string; count: number; filter: string; errorKey: string; search: string } | null = null;
   isApplyingMass = false;
-  changeBanner: { title: string; rows: number; unblocked: number; field?: string; value?: string; kind?: 'edit' | 'requeue' | 'discard' } | null = null;
+  changeBanner: {
+    title: string;
+    rows: number;
+    unblocked: number;
+    field?: string;
+    value?: string;
+    kind?: 'edit' | 'requeue' | 'discard';
+  } | null = null;
 
   get queuedCount(): number {
     return this.activeRun?.counts?.pending || 0;
@@ -4157,7 +4284,14 @@ onReviewPanelDrag(event: MouseEvent): void {
   requestMassUpdate(field: string, value: string): void {
     if (!field || !this.activeRun || this.failureJobIdx === null || !this.failureTotal) return;
     const search = this.failureSearch.trim();
-    this.massPreview = { field, value: value ?? '', count: this.failureTotal, filter: this.failureGroupKey || search, errorKey: this.failureGroupKey, search };
+    this.massPreview = {
+      field,
+      value: value ?? '',
+      count: this.failureTotal,
+      filter: this.failureGroupKey || search,
+      errorKey: this.failureGroupKey,
+      search
+    };
   }
 
   cancelMassUpdate(): void {
@@ -4176,7 +4310,13 @@ onReviewPanelDrag(event: MouseEvent): void {
       });
       this.massPreview = null;
       this.bulkValue = '';
-      this.changeBanner = { title: 'Mass update applied', rows: res.rowsRequeued || 0, unblocked: res.rowsUnblocked || 0, field: p.field, value: p.value };
+      this.changeBanner = {
+        title: 'Mass update applied',
+        rows: res.rowsRequeued || 0,
+        unblocked: res.rowsUnblocked || 0,
+        field: p.field,
+        value: p.value
+      };
       this.failurePage = 0;
       this.queuedPage = 0;
       this.recoveryTab = 'queued';
@@ -4216,36 +4356,91 @@ onReviewPanelDrag(event: MouseEvent): void {
   explainError(message: string): { title: string; tone: string; icon: string; fix: string } {
     const m = String(message || '').toLowerCase();
     const rules: Array<{ re: RegExp; title: string; tone: string; icon: string; fix: string }> = [
-      { re: /duplicate|already exists|duplicate_value|not unique|unique/, title: 'Duplicate record', tone: 'warn', icon: 'icon-copy',
-        fix: 'A record with the same unique value already exists in the target. Change the value, or leave these rows out of the retry.' },
-      { re: /required|missing|cannot be blank|must not be empty|may not be null|mandatory/, title: 'Required value missing', tone: 'danger', icon: 'icon-alert-circle',
-        fix: 'A mandatory field is empty. Fill it in for these rows (use “Fix all at once” if the same value works for all of them).' },
-      { re: /picklist|restricted|bad value|invalid_option|not a valid option|invalid value for/, title: 'Value not allowed in dropdown', tone: 'warn', icon: 'icon-list',
-        fix: 'The target field only accepts specific dropdown values. Type one of the allowed values — “Fix all at once” changes every matching row in one click.' },
-      { re: /invalid_cross_reference|cross reference|lookup|reference|malformed id|invalid id|entity is deleted|parent|not found/, title: 'Linked record not found', tone: 'link', icon: 'icon-link',
-        fix: 'The record this row points to does not exist in the target. Retry the parent object first, or correct the linked ID / value.' },
-      { re: /too long|max.*length|string_too_long|exceeds|too large|value too large/, title: 'Text too long', tone: 'warn', icon: 'icon-type',
-        fix: 'The text is longer than the target field allows. Shorten it in the highlighted field.' },
-      { re: /validation|custom_validation|validation rule/, title: 'Blocked by a validation rule', tone: 'danger', icon: 'icon-shield',
-        fix: 'The target org has a rule that rejected this record. Adjust the highlighted value, or ask an admin to relax the rule during migration.' },
-      { re: /insufficient_access|permission|not authorized|forbidden|field.?level|read.?only|not writeable|not updateable|cannot be updated/, title: 'No permission to write', tone: 'danger', icon: 'icon-lock',
-        fix: 'The connected user cannot write this field or object. Check field-level security / permissions, or remove the mapping.' },
-      { re: /date|datetime|invalid_type|invalid format|format|cannot deserialize|not a valid|invalid number|invalid email|invalid phone/, title: 'Wrong format', tone: 'info', icon: 'icon-calendar',
-        fix: 'A value is not in the format the target expects (dates like 2025-01-31, numbers without text, valid email / phone). Correct the highlighted field.' },
-      { re: /quota|rate limit|too many requests|429|api limit|request_limit/, title: 'API limit reached', tone: 'info', icon: 'icon-clock',
-        fix: 'The CRM is throttling requests. No data fix needed — wait a few minutes and retry.' },
-      { re: /timeout|timed out|unavailable|50[023]|unable_to_lock_row|lock/, title: 'Temporary CRM problem', tone: 'info', icon: 'icon-clock',
-        fix: 'This is usually temporary. Retry without changing anything.' }
+      {
+        re: /duplicate|already exists|duplicate_value|not unique|unique/,
+        title: 'Duplicate record',
+        tone: 'warn',
+        icon: 'icon-copy',
+        fix: 'A record with the same unique value already exists in the target. Change the value, or leave these rows out of the retry.'
+      },
+      {
+        re: /required|missing|cannot be blank|must not be empty|may not be null|mandatory/,
+        title: 'Required value missing',
+        tone: 'danger',
+        icon: 'icon-alert-circle',
+        fix: 'A mandatory field is empty. Fill it in for these rows (use “Fix all at once” if the same value works for all of them).'
+      },
+      {
+        re: /picklist|restricted|bad value|invalid_option|not a valid option|invalid value for/,
+        title: 'Value not allowed in dropdown',
+        tone: 'warn',
+        icon: 'icon-list',
+        fix: 'The target field only accepts specific dropdown values. Type one of the allowed values — “Fix all at once” changes every matching row in one click.'
+      },
+      {
+        re: /invalid_cross_reference|cross reference|lookup|reference|malformed id|invalid id|entity is deleted|parent|not found/,
+        title: 'Linked record not found',
+        tone: 'link',
+        icon: 'icon-link',
+        fix: 'The record this row points to does not exist in the target. Retry the parent object first, or correct the linked ID / value.'
+      },
+      {
+        re: /too long|max.*length|string_too_long|exceeds|too large|value too large/,
+        title: 'Text too long',
+        tone: 'warn',
+        icon: 'icon-type',
+        fix: 'The text is longer than the target field allows. Shorten it in the highlighted field.'
+      },
+      {
+        re: /validation|custom_validation|validation rule/,
+        title: 'Blocked by a validation rule',
+        tone: 'danger',
+        icon: 'icon-shield',
+        fix: 'The target org has a rule that rejected this record. Adjust the highlighted value, or ask an admin to relax the rule during migration.'
+      },
+      {
+        re: /insufficient_access|permission|not authorized|forbidden|field.?level|read.?only|not writeable|not updateable|cannot be updated/,
+        title: 'No permission to write',
+        tone: 'danger',
+        icon: 'icon-lock',
+        fix: 'The connected user cannot write this field or object. Check field-level security / permissions, or remove the mapping.'
+      },
+      {
+        re: /date|datetime|invalid_type|invalid format|format|cannot deserialize|not a valid|invalid number|invalid email|invalid phone/,
+        title: 'Wrong format',
+        tone: 'info',
+        icon: 'icon-calendar',
+        fix: 'A value is not in the format the target expects (dates like 2025-01-31, numbers without text, valid email / phone). Correct the highlighted field.'
+      },
+      {
+        re: /quota|rate limit|too many requests|429|api limit|request_limit/,
+        title: 'API limit reached',
+        tone: 'info',
+        icon: 'icon-clock',
+        fix: 'The CRM is throttling requests. No data fix needed — wait a few minutes and retry.'
+      },
+      {
+        re: /timeout|timed out|unavailable|50[023]|unable_to_lock_row|lock/,
+        title: 'Temporary CRM problem',
+        tone: 'info',
+        icon: 'icon-clock',
+        fix: 'This is usually temporary. Retry without changing anything.'
+      }
     ];
     const hit = rules.find((r) => r.re.test(m));
     return hit
       ? { title: hit.title, tone: hit.tone, icon: hit.icon, fix: hit.fix }
-      : { title: 'Rejected by the CRM', tone: 'danger', icon: 'icon-help-circle',
-          fix: 'Read the CRM message, correct the highlighted values, then retry. Copy the message if you need to share it with an admin.' };
+      : {
+          title: 'Rejected by the CRM',
+          tone: 'danger',
+          icon: 'icon-help-circle',
+          fix: 'Read the CRM message, correct the highlighted values, then retry. Copy the message if you need to share it with an admin.'
+        };
   }
 
   private columnsForJob(jobIdx: any): any[] {
-    const job = this.runJobs.find((j) => j.jobIdx === jobIdx) || this.runJobs.find((j) => j.jobIdx === this.failureJobIdx) || this.runJobs[0];
+    const job =
+      this.runJobs.find((j) => j.jobIdx === jobIdx) || this.runJobs.find((j) => j.jobIdx === this.failureJobIdx) || this.runJobs[0];
     return job?.columns || [];
   }
 
@@ -4367,9 +4562,12 @@ onReviewPanelDrag(event: MouseEvent): void {
 
   runKindLabel(r: any): string {
     switch (r?.runKind) {
-      case 'retry': return `Retry #${r.retryRound || 1}`;
-      case 'restart': return 'Restart';
-      default: return 'Migration';
+      case 'retry':
+        return `Retry #${r.retryRound || 1}`;
+      case 'restart':
+        return 'Restart';
+      default:
+        return 'Migration';
     }
   }
 
@@ -4428,12 +4626,10 @@ onReviewPanelDrag(event: MouseEvent): void {
 
   async openRunRecovery(runId: string): Promise<void> {
     try {
-      const [detail] = await Promise.all([
-        this.runApi(`/api/runs/${encodeURIComponent(runId)}`),
-        this.refreshRecoverableRuns()
-      ]);
+      const [detail] = await Promise.all([this.runApi(`/api/runs/${encodeURIComponent(runId)}`), this.refreshRecoverableRuns()]);
       this.clearSelection();
       this.activeRun = detail;
+      this.rememberRun(detail.runId);
       this.scheduleLockRefresh();
       this.runJobs = detail.jobColumns || [];
       this.currentRunId = detail.runId;
@@ -4501,9 +4697,19 @@ onReviewPanelDrag(event: MouseEvent): void {
       if (this.failureSearch.trim()) q.set('search', this.failureSearch.trim());
       if (this.failureGroupKey) q.set('errorKey', this.failureGroupKey);
       const res = await this.runApi(`/api/runs/${encodeURIComponent(this.activeRun.runId)}/failures?${q}`);
-      this.failureRows = (res.rows || []).map((r: any) => ({ ...r, _edited: {}, _orig: {}, _dirty: false, _info: this.explainError(r.error) }));
+      this.failureRows = (res.rows || []).map((r: any) => ({
+        ...r,
+        _edited: {},
+        _orig: {},
+        _dirty: false,
+        _info: this.explainError(r.error)
+      }));
       this.failureTotal = res.total || 0;
-      this.failureGroups = (res.groups || []).map((g: any) => ({ ...g, _info: this.explainError(g.message), _field: this.guessGroupField(g) }));
+      this.failureGroups = (res.groups || []).map((g: any) => ({
+        ...g,
+        _info: this.explainError(g.message),
+        _field: this.guessGroupField(g)
+      }));
       if (this.failureGroupKey && this.failureTotal === 0 && !this.failureGroups.some((g) => g.key === this.failureGroupKey)) {
         this.failureGroupKey = '';
         this.isLoadingFailures = false;
@@ -4646,7 +4852,9 @@ onReviewPanelDrag(event: MouseEvent): void {
     this.showRecoveryPanel = false;
     this.currentRunId = this.activeRun.runId;
     this.globalLoadingText = 'Retrying records...';
-    this.globalLoadingSubText = onlyQueued ? 'Only the records marked ready to retry are re-sent.' : 'Only failed and corrected records are re-sent.';
+    this.globalLoadingSubText = onlyQueued
+      ? 'Only the records marked ready to retry are re-sent.'
+      : 'Only failed and corrected records are re-sent.';
     this.retryFailedRows(onlyQueued);
   }
 
@@ -4679,14 +4887,22 @@ onReviewPanelDrag(event: MouseEvent): void {
 
   stopReasonLabel(code: string | undefined): string {
     switch (code) {
-      case 'client_left': return 'Browser tab closed / connection lost';
-      case 'cancelled': return 'Cancelled by a user';
-      case 'quota': return 'CRM API limit reached';
-      case 'crm_unavailable': return 'CRM stopped responding';
-      case 'session_expired': return 'CRM login expired';
-      case 'org_mismatch': return 'Connected to a different org';
-      case 'error': return 'Unexpected error';
-      default: return 'Stopped';
+      case 'client_left':
+        return 'Browser tab closed / connection lost';
+      case 'cancelled':
+        return 'Cancelled by a user';
+      case 'quota':
+        return 'CRM API limit reached';
+      case 'crm_unavailable':
+        return 'CRM stopped responding';
+      case 'session_expired':
+        return 'CRM login expired';
+      case 'org_mismatch':
+        return 'Connected to a different org';
+      case 'error':
+        return 'Unexpected error';
+      default:
+        return 'Stopped';
     }
   }
 
@@ -4696,14 +4912,17 @@ onReviewPanelDrag(event: MouseEvent): void {
     clearTimeout(this.lockRefreshTimer);
     const wait = this.activeRun?.lockRemainingSec || 0;
     if (this.showRecoveryPanel && this.activeRun?.status === 'running' && wait > 0) {
-      this.lockRefreshTimer = setTimeout(async () => {
-        try {
-          await this.refreshActiveRun();
-        } catch {
-          /* ignore: the next user action reloads */
-        }
-        this.cdr.detectChanges();
-      }, (wait + 1) * 1000);
+      this.lockRefreshTimer = setTimeout(
+        async () => {
+          try {
+            await this.refreshActiveRun();
+          } catch {
+            /* ignore: the next user action reloads */
+          }
+          this.cdr.detectChanges();
+        },
+        (wait + 1) * 1000
+      );
     }
   }
 
@@ -4770,7 +4989,10 @@ onReviewPanelDrag(event: MouseEvent): void {
     const rect = panelEl.getBoundingClientRect();
     this.recoveryDragOffset = { x: event.clientX - rect.left, y: event.clientY - rect.top };
     this.recoveryDragging = true;
-    this.beginDrag((e) => this.onRecoveryPanelDrag(e), () => (this.recoveryDragging = false));
+    this.beginDrag(
+      (e) => this.onRecoveryPanelDrag(e),
+      () => (this.recoveryDragging = false)
+    );
     event.preventDefault();
   }
 
@@ -4867,7 +5089,7 @@ onReviewPanelDrag(event: MouseEvent): void {
     setTimeout(() => window.URL.revokeObjectURL(url), 10000);
   }
 
-   runMigration() {
+  runMigration() {
     if (this.hasPendingEdits) {
       this.toastr.warning(
         'You have un-validated fixes in the grid. Please click "Re-Validate Fixes" before running the migration.',
@@ -4910,7 +5132,7 @@ onReviewPanelDrag(event: MouseEvent): void {
       const fieldList = accessViolations.map((v) => v.label).join(', ');
       errors.push(
         `The connected ${this.targetSystem} user doesn't have write access to: ${fieldList}. Remove ` +
-        `${accessViolations.length > 1 ? 'these fields' : 'this field'} from the mapping before running.`
+          `${accessViolations.length > 1 ? 'these fields' : 'this field'} from the mapping before running.`
       );
     }
 
@@ -4930,17 +5152,23 @@ onReviewPanelDrag(event: MouseEvent): void {
     const isUpdateMode = this.operationMode === 'update' || this.operationMode === 'upsert';
     if (isUpdateMode) {
       if (!this.externalIdField) {
-        errors.push(`Please select an External ID field to match existing ${this.targetSystem} records for ${this.operationMode.toUpperCase()}.`);
+        errors.push(
+          `Please select an External ID field to match existing ${this.targetSystem} records for ${this.operationMode.toUpperCase()}.`
+        );
       } else {
         const targetFieldMeta = this.targetFields.find((f) => f.name === this.externalIdField);
         const isEligible = this.isExternalIdEligible(targetFieldMeta || { name: '', label: '' });
 
         if (!isEligible) {
-          errors.push(`"${this.getTargetFieldLabel(this.externalIdField)}" isn't marked as an External ID in ${this.targetSystem}. Mark it in Setup or choose another field.`);
+          errors.push(
+            `"${this.getTargetFieldLabel(this.externalIdField)}" isn't marked as an External ID in ${this.targetSystem}. Mark it in Setup or choose another field.`
+          );
         } else if (!activeMappings.some((m) => m.targetField === this.externalIdField)) {
           const rawMapping = this.mappings.find((m) => m.targetField === this.externalIdField);
           if (rawMapping && this.getQueryFieldFilterSet()) {
-            errors.push(`Your External ID source field "${rawMapping.sourceField}" isn't in your query's SELECT list, so it won't be extracted. Add it to your query, or unmap it and choose a field the query actually selects.`);
+            errors.push(
+              `Your External ID source field "${rawMapping.sourceField}" isn't in your query's SELECT list, so it won't be extracted. Add it to your query, or unmap it and choose a field the query actually selects.`
+            );
           } else {
             errors.push(`The External ID field "${this.getTargetFieldLabel(this.externalIdField)}" isn't mapped to a source column.`);
           }
@@ -4955,7 +5183,7 @@ onReviewPanelDrag(event: MouseEvent): void {
     return { errors, warnings };
   }
 
-  private show_warning_modal(warnings: { missingFields: string[], incompleteRefs: string[] }) {
+  private show_warning_modal(warnings: { missingFields: string[]; incompleteRefs: string[] }) {
     let warningHtml = '<div class="text-start mt-2">';
 
     if (warnings.missingFields.length > 0) {
@@ -5037,50 +5265,52 @@ onReviewPanelDrag(event: MouseEvent): void {
   }
 
   downloadAudit(type: 'valid' | 'invalid') {
-  if (!this.currentSessionId) {
-    this.toastr.error('Session expired. Please run the validation stream again to generate a new report.', 'No Session');
-    return;
-  }
-
-  const inMemory: any[] = this.validationResults?.invalidRecords || [];
-  const truncated = this.aggregateStats.invalid > inMemory.length;
-  if (type === 'invalid' && inMemory.length > 0 && !truncated) {
-    this.toastr.info(`Generating error audit report...`, 'Downloading');
-    void this.downloadCSV(inMemory, 'validation_errors.csv');
-    return;
-  }
-
-  this.toastr.info(`Generating valid audit report...`, 'Downloading');
-  const url = `${environment.apiUrl}/api/audit/download/${this.currentSessionId}?type=${type}`;
-  const token = localStorage.getItem('supabase_token') || '';
-
-  this.http.get(url, {
-    responseType: 'blob',
-    headers: { Authorization: `Bearer ${token}` }
-  }).subscribe({
-    next: (blob) => {
-      const objectUrl = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = objectUrl;
-      a.download = `Validation_Audit_${type}_${this.currentSessionId}.csv`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.URL.revokeObjectURL(objectUrl);
-    },
-    error: () => {
-      if (type === 'invalid' && inMemory.length > 0) {
-        this.toastr.warning(
-          `The full report is unavailable; exporting the ${inMemory.length.toLocaleString()} errors loaded in the grid instead.`,
-          'Partial Export'
-        );
-        void this.downloadCSV(inMemory, 'validation_errors_partial.csv');
-        return;
-      }
-      this.toastr.error('Failed to download audit report.', 'Download Failed');
+    if (!this.currentSessionId) {
+      this.toastr.error('Session expired. Please run the validation stream again to generate a new report.', 'No Session');
+      return;
     }
-  });
-}
+
+    const inMemory: any[] = this.validationResults?.invalidRecords || [];
+    const truncated = this.aggregateStats.invalid > inMemory.length;
+    if (type === 'invalid' && inMemory.length > 0 && !truncated) {
+      this.toastr.info(`Generating error audit report...`, 'Downloading');
+      void this.downloadCSV(inMemory, 'validation_errors.csv');
+      return;
+    }
+
+    this.toastr.info(`Generating valid audit report...`, 'Downloading');
+    const url = `${environment.apiUrl}/api/audit/download/${this.currentSessionId}?type=${type}`;
+    const token = localStorage.getItem('supabase_token') || '';
+
+    this.http
+      .get(url, {
+        responseType: 'blob',
+        headers: { Authorization: `Bearer ${token}` }
+      })
+      .subscribe({
+        next: (blob) => {
+          const objectUrl = window.URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = objectUrl;
+          a.download = `Validation_Audit_${type}_${this.currentSessionId}.csv`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          window.URL.revokeObjectURL(objectUrl);
+        },
+        error: () => {
+          if (type === 'invalid' && inMemory.length > 0) {
+            this.toastr.warning(
+              `The full report is unavailable; exporting the ${inMemory.length.toLocaleString()} errors loaded in the grid instead.`,
+              'Partial Export'
+            );
+            void this.downloadCSV(inMemory, 'validation_errors_partial.csv');
+            return;
+          }
+          this.toastr.error('Failed to download audit report.', 'Download Failed');
+        }
+      });
+  }
 
   onFileMigrationCheckboxToggle(): void {
     this.scheduleFileMigrationBudgetRecheck();
@@ -5097,7 +5327,6 @@ onReviewPanelDrag(event: MouseEvent): void {
       this.isCheckingFileMigrationBudget = false;
       return;
     }
-
 
     this.fileMigrationBudgetPreview = null;
 
@@ -5125,33 +5354,35 @@ onReviewPanelDrag(event: MouseEvent): void {
       migrateFiles: this.migrateFiles
     };
 
-    this.http.post<FileMigrationBudgetPreview>(
-      `${environment.apiUrl}/api/migration/files/precheck`,
-      body,
-      { headers: { Authorization: `Bearer ${token}` } }
-    ).subscribe({
-      next: (result) => {
-        this.fileMigrationBudgetPreview = result;
-        this.isCheckingFileMigrationBudget = false;
-        this.cdr.detectChanges();
-      },
-      error: (err) => {
-        if (isAuthExpiredError(err)) { this.handleSessionExpired(getExpiredSidesFromError(err)); return; }
-        this.fileMigrationBudgetPreview = null;
-        this.fileMigrationBudgetPreviewError =
-          err?.error?.detail || 'Could not check the API Limit for this migration. You can still proceed -- the live guard during the run will catch this if needed.';
-        this.isCheckingFileMigrationBudget = false;
-        this.cdr.detectChanges();
-      }
-    });
+    this.http
+      .post<FileMigrationBudgetPreview>(`${environment.apiUrl}/api/migration/files/precheck`, body, {
+        headers: { Authorization: `Bearer ${token}` }
+      })
+      .subscribe({
+        next: (result) => {
+          this.fileMigrationBudgetPreview = result;
+          this.isCheckingFileMigrationBudget = false;
+          this.cdr.detectChanges();
+        },
+        error: (err) => {
+          if (isAuthExpiredError(err)) {
+            this.handleSessionExpired(getExpiredSidesFromError(err));
+            return;
+          }
+          this.fileMigrationBudgetPreview = null;
+          this.fileMigrationBudgetPreviewError =
+            err?.error?.detail ||
+            'Could not check the API Limit for this migration. You can still proceed -- the live guard during the run will catch this if needed.';
+          this.isCheckingFileMigrationBudget = false;
+          this.cdr.detectChanges();
+        }
+      });
   }
 
   private showFileMigrationBudgetPrompt(budget: FileMigrationBudget, ws: WebSocket): void {
     this.pendingFileMigrationBudget = budget;
 
-    const safePercent = budget.totalRecordCount
-      ? Math.round((budget.safeRecordCount / budget.totalRecordCount) * 100)
-      : 0;
+    const safePercent = budget.totalRecordCount ? Math.round((budget.safeRecordCount / budget.totalRecordCount) * 100) : 0;
     const deferredCount = budget.totalRecordCount - budget.safeRecordCount;
 
     Swal.fire({
@@ -5204,7 +5435,6 @@ onReviewPanelDrag(event: MouseEvent): void {
       } else if (result.dismiss === Swal.DismissReason.cancel) {
         this.confirmFullFileMigrationOverride(budget, ws);
       } else {
-
         this.sendFileMigrationDecision(ws, budget.jobRef, 'skip');
       }
     });
@@ -5231,7 +5461,6 @@ onReviewPanelDrag(event: MouseEvent): void {
       if (result.isConfirmed) {
         this.sendFileMigrationDecision(ws, budget.jobRef, 'proceed_full');
       } else {
-
         this.showFileMigrationBudgetPrompt(budget, ws);
       }
     });
@@ -5247,9 +5476,11 @@ onReviewPanelDrag(event: MouseEvent): void {
     this.pendingFileMigrationBudget = null;
 
     const actionLabel =
-      action === 'proceed_limited' ? 'Proceeding with the recommended reduced scope...' :
-      action === 'proceed_full' ? 'Proceeding with the full scope...' :
-      'Skipping files for this pass...';
+      action === 'proceed_limited'
+        ? 'Proceeding with the recommended reduced scope...'
+        : action === 'proceed_full'
+          ? 'Proceeding with the full scope...'
+          : 'Skipping files for this pass...';
     this.logMessages = [...this.logMessages, `[File Migration] ${actionLabel}`];
     this.cdr.detectChanges();
   }
@@ -5543,11 +5774,15 @@ onReviewPanelDrag(event: MouseEvent): void {
                       <h2 class="text-success mb-0 fw-bold">${successCount}</h2>
                       <span class="small fw-bold text-success-emphasis text-uppercase">Successful</span>
                     </div>
-                    ${skippedCount > 0 ? `
+                    ${
+                      skippedCount > 0
+                        ? `
                     <div class="p-3 border rounded border-warning-subtle bg-warning-subtle w-100 shadow-sm">
                       <h2 class="text-warning-emphasis mb-0 fw-bold">${skippedCount}</h2>
                       <span class="small fw-bold text-warning-emphasis text-uppercase">Skipped (No Match)</span>
-                    </div>` : ''}
+                    </div>`
+                        : ''
+                    }
                     <div class="p-3 border rounded border-danger-subtle bg-danger-subtle w-100 shadow-sm">
                       <h2 class="text-danger mb-0 fw-bold">${errorCount}</h2>
                       <span class="small fw-bold text-danger-emphasis text-uppercase">Rejected</span>

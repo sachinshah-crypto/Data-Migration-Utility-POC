@@ -10,8 +10,8 @@ SureShift is system-to-system migration engine that connects directly to your CR
 - **Backend (Main):** Python
 
 ##  Project Structure
-├── frontend/          # Angular client application
-└── python_service/    # Python data processing main backend server
+├── Frontend/          # Angular client application
+└── Python-Service/    # Python data processing main backend server
 
 ##  Prerequisites
 Make sure you have the following installed on your local machine:
@@ -22,23 +22,18 @@ Make sure you have the following installed on your local machine:
 
 Before running the application, install the dependencies for each part of the stack.
 
-1. Frontend
-cd frontend 
-npm install
+1. Frontend (run from the repository root)
+   - `cd Frontend`
+   - `npm install`
 
-2. PYTHON
-cd Python_service
-pip install -U -r requirements.txt (Linux)
-pip install -U -r requirements.txt (Windows)
-
-pip install -U -r requirements.txt
-pip freeze > requirements.lock.txt
+2. Python backend (run from the repository root)
+- **Linux:** `python3 -m pip install -r Python-Service/requirements.txt`
+- **Windows:** `py -m pip install -r Python-Service\requirements.txt`
 
 ## Running the Application
 1. FRONTEND: ng serve
-2. PYTHON(Linux): uvicorn app.main:app --reload --port 8000
-3. PYTHON(Windows): py -m uvicorn app.main:app --reload --port 8000
-4. ollama pull mxbai-embed-large
+2. Run Uvicorn from `Python-Service`, the directory containing `app/`. From the repository root use `cd Python-Service`; if your terminal is in `Backend`, use `cd ../Python-Service` (Git Bash). Then run `python -m uvicorn app.main:app --reload --port 8000` (or `py -m uvicorn app.main:app --reload --port 8000` in Windows PowerShell).
+3. Ollama: `ollama pull mxbai-embed-large`
 
 ## Running the Ollama
 ollama pull mxbai-embed-large

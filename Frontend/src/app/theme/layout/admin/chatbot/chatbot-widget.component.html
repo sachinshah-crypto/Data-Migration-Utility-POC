@@ -1,0 +1,122 @@
+<button type="button" class="chat-launcher" aria-label="Open SureShift assistant" [attr.aria-expanded]="isOpen" (click)="toggle()">
+  <img class="brand-mark launcher-mark" src="assets/images/gemini-svg.svg" alt="" />
+  <span class="launcher-label">Ask SureShift</span>
+  <span class="launcher-status" aria-hidden="true"></span>
+</button>
+
+@if (isOpen) {
+  <section class="chat-panel" role="dialog" aria-label="SureShift migration assistant" aria-modal="false">
+    <header class="chat-header">
+      <div class="brand-lockup">
+        <img class="brand-mark header-mark" src="assets/images/gemini-svg.svg" alt="" />
+        <div class="brand-copy">
+          <h2>SureShift Assistant</h2>
+          <p>{{ currentPage.title }}</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span class="advice-badge">Advice only</span>
+        <button type="button" class="icon-button" aria-label="Minimize assistant" (click)="close()">
+          <i class="ti ti-minus" aria-hidden="true"></i>
+        </button>
+      </div>
+    </header>
+
+    <div class="chat-messages" aria-live="polite">
+      @for (message of messages; track $index) {
+        <article class="message" [class.user-message]="message.role === 'user'">
+          @if (message.role === 'assistant') {
+            <img class="brand-mark message-mark" src="assets/images/gemini-svg.svg" alt="" />
+          }
+          <div class="message-body">
+            <div class="message-role">{{ message.role === 'user' ? 'You' : 'SureShift Assistant' }}</div>
+            <p>{{ message.content }}</p>
+            @if (message.role === 'assistant' && message.requiredTargetFields?.length) {
+              <div class="required-fields">
+                <span>Mandatory target fields</span>
+                <div class="field-capsules">
+                  @for (field of message.requiredTargetFields; track field.name) {
+                    <span class="required-capsule" [class.is-mapped]="field.mapped">
+                      {{ field.label }}
+                      <small>{{ field.mapped ? 'Mapped' : 'Needs mapping' }}</small>
+                    </span>
+                  }
+                </div>
+              </div>
+            }
+            @if (message.mappingSuggestions?.length) {
+              <div class="suggestions">
+                <span>Choose a suggestion to ask about</span>
+                <div class="suggestion-capsules">
+                  @for (suggestion of message.mappingSuggestions; track suggestion.sourceField + suggestion.targetField) {
+                    <button
+                      type="button"
+                      class="suggestion-capsule"
+                      [disabled]="isSending || draft.trim().length > 0"
+                      [attr.aria-label]="'Ask about mapping ' + suggestion.sourceField + ' to ' + suggestion.targetField"
+                      (click)="askAboutSuggestion(suggestion)"
+                    >
+                      <span>{{ suggestion.sourceField }} → {{ suggestion.targetField }}</span>
+                      <small>{{ suggestion.confidence | percent: '1.0-0' }}</small>
+                    </button>
+                  }
+                </div>
+                <small>Up to three required-field matches. Choosing one asks for details; it does not change your mapping.</small>
+              </div>
+            }
+          </div>
+          @if (message.role === 'user') {
+            <span class="user-avatar" aria-hidden="true"><i class="ti ti-user"></i></span>
+          }
+        </article>
+      }
+      @if (isSending) {
+        <div class="sending" role="status">
+          <span class="typing-dots" aria-hidden="true">
+            <i></i>
+            <i></i>
+            <i></i>
+          </span>
+          <span>SureShift is thinking…</span>
+        </div>
+      }
+      @if (chatError) {
+        <p class="error-text chat-error" role="alert">{{ chatError }}</p>
+      }
+      <div class="quick-prompts" aria-label="Suggested questions">
+        <span class="quick-prompts-title">Ask about {{ currentPage.title }}</span>
+        <div class="quick-prompt-capsules">
+          @for (prompt of pagePromptSuggestions; track prompt) {
+            <button
+              type="button"
+              class="quick-prompt-capsule"
+              [disabled]="isSending || draft.trim().length > 0"
+              (click)="askPrompt(prompt)"
+            >
+              {{ prompt }}
+            </button>
+          }
+        </div>
+      </div>
+    </div>
+
+    <form class="chat-input" (ngSubmit)="send()">
+      <textarea
+        name="message"
+        [(ngModel)]="draft"
+        (keydown.enter)="handleEnter($event)"
+        [disabled]="isSending"
+        maxlength="2000"
+        rows="2"
+        placeholder="Ask a migration question…"
+        aria-label="Message the SureShift assistant"
+      ></textarea>
+      <div class="input-actions">
+        <button type="button" class="clear-button" (click)="clearConversation()" [disabled]="isSending">Clear</button>
+        <button type="submit" class="send-button" [disabled]="isSending || !draft.trim()" aria-label="Send message">
+          <i class="ti ti-arrow-up" aria-hidden="true"></i>
+        </button>
+      </div>
+    </form>
+  </section>
+}

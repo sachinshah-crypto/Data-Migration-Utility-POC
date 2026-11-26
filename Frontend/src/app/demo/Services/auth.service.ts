@@ -81,7 +81,8 @@ export class AuthService {
   }
 
   isLoggedIn(): boolean {
-    return !!this.currentUser();
+    const token = this.currentUser();
+    return !!token && token !== 'null' && token !== 'undefined';
   }
 
   forgotPassword(email: string): Observable<any> {
